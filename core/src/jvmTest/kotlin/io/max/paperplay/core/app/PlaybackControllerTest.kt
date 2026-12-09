@@ -179,14 +179,15 @@ class PlaybackControllerTest {
 
             // Rewind twice: first restarts u3, the second goes to u5, the song played before it (not to u2 next to it in the queue).
             controller.previous()
-            delay(150)
+            controller.awaitIdleForTest()
             clock += 1_000
             controller.previous()
             await { controller.nowPlayingStatic.value.song?.unique_id == "u5" }
+            controller.awaitIdleForTest()
             // And once more back: u1.
             clock += 10_000
             controller.previous()
-            delay(150)
+            controller.awaitIdleForTest()
             clock += 1_000
             controller.previous()
             await { controller.nowPlayingStatic.value.song?.unique_id == "u1" }
