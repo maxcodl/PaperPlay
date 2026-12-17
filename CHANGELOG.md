@@ -2,6 +2,21 @@
 
 All notable changes to PaperPlay are listed here, newest first. Each stable release adds its section automatically.
 
+## [1.29.1] - 2026-12-17
+
+### Fixed
+- Windows media flyout keeps updating while the app is in the tray ([`a56d54c`](https://github.com/maxcodl/PaperPlay/commit/a56d54c88733d68d362154d476b4b5fcbe0e11bc))
+
+### Other changes
+- Fix borrowed listens being recorded and flaky controller tests ([`72210e9`](https://github.com/maxcodl/PaperPlay/commit/72210e945312b2788587aab92a0fe7ab66dcf33f))
+- Rewind test waits for the queue to settle instead of fixed sleeps ([`7bf0c79`](https://github.com/maxcodl/PaperPlay/commit/7bf0c79843e9d9550f76343ea1fdd2ec232acc6a))
+
+### Maintenance
+- Separate desktop and phone screenshots in the README [skip ci] ([`6212918`](https://github.com/maxcodl/PaperPlay/commit/6212918b015cdb0ca226d37ea3e553c27a55dfe0))
+- README cleanup with desktop and phone screenshots [skip ci] ([`4b5f62a`](https://github.com/maxcodl/PaperPlay/commit/4b5f62abea1d71c12c32ed16a698d03c655583f5))
+
+**Full changes:** [v1.29.0...v1.29.1](https://github.com/maxcodl/PaperPlay/compare/v1.29.0...v1.29.1)
+
 ## [1.29.0] - 2026-12-09
 
 ### Added
