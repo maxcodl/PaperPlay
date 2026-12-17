@@ -556,10 +556,16 @@ fun main(args: Array<String>) {
             shutdownServices()
             exitApplication()
         }
-        if (!host.mediaSessionNeedsWindow) {
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                runMediaSessionLoop(host, window = null, onRaise = { showMain.tryEmit(Unit) }, onQuit = quit)
-            }
+        // OS media controls: the song in the media flyout / MPRIS, and media keys routed to the active player.
+        // Windows ties them to a window handle; the main window is removed while in the tray, so they get a hidden
+        // frame that lives as long as the app (never shown), and the flyout keeps updating from the tray.
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val anchor = if (host.mediaSessionNeedsWindow) java.awt.Frame().apply {
+                isUndecorated = true
+                type = java.awt.Window.Type.UTILITY
+                addNotify()
+            } else null
+            runMediaSessionLoop(host, window = anchor, onRaise = { showMain.tryEmit(Unit) }, onQuit = quit)
         }
         // The tray menu is the app's own themed window (TrayMenuContent) on Windows, or native DBusMenu on Linux SNI.
         var trayMenuAt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<java.awt.Point?>(null) }
@@ -653,12 +659,6 @@ fun main(args: Array<String>) {
             androidx.compose.runtime.LaunchedEffect(window) {
                 host.applySurfaceColor(window, DEFAULT_DARK_SURFACE_ARGB)
                 host.reapplyWindowTheme(window)
-            }
-            // OS media controls: the song in the media flyout / MPRIS, and media keys routed to the active player.
-            if (host.mediaSessionNeedsWindow) {
-                androidx.compose.runtime.LaunchedEffect(window) {
-                    runMediaSessionLoop(host, window = window, onRaise = { showMain.tryEmit(Unit) }, onQuit = quit)
-                }
             }
             // Taskbar preview buttons (previous, play or pause, next); a switch in Settings turns them off, from the next start.
             androidx.compose.runtime.LaunchedEffect(window) {
