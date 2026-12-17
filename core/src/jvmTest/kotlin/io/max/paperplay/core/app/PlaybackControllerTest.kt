@@ -217,16 +217,24 @@ class PlaybackControllerTest {
             await { engine.mutableState.value == PlayerState.Paused }
 
             controller.borrow(rewind, startMs = 40_000L)
-            await { controller.nowPlayingStatic.value.song?.unique_id == "u5" }
+            // The shown song changes before the engine queue does, so wait for the engine too.
+            await {
+                controller.nowPlayingStatic.value.song?.unique_id == "u5" &&
+                    engine.lastStartPositionMs == 40_000L && engine.mutableState.value == PlayerState.Playing
+            }
             assertEquals(40_000L, engine.lastStartPositionMs)
             assertEquals(PlayerState.Playing, engine.mutableState.value)
             // Heard for a while, then the next borrowed song: none of it may reach the history.
             for (step in 1..12) controller.recordPositionSample(40_000L + step * 4_000L)
             controller.playIndex(1)
-            await { controller.nowPlayingStatic.value.song?.unique_id == "u6" }
+            await { controller.nowPlayingStatic.value.song?.unique_id == "u6" && engine.lastStartPositionMs == 0L }
 
             controller.giveBack()
-            await { controller.nowPlayingStatic.value.song?.unique_id == "u3" }
+            await {
+                controller.nowPlayingStatic.value.song?.unique_id == "u3" &&
+                    engine.lastStartIndex == 2 && engine.lastStartPositionMs == 61_000L &&
+                    engine.mutableState.value == PlayerState.Paused
+            }
             assertEquals(listOf("u1", "u2", "u3", "u4"), controller.nowPlayingStatic.value.queue.map { it.unique_id })
             assertEquals(2, engine.lastStartIndex)
             assertEquals(61_000L, engine.lastStartPositionMs)
@@ -236,6 +244,8 @@ class PlaybackControllerTest {
             val heard = db.miscQueries.listenRows(null).executeAsList().map { it.track_key }.toSet()
             assertTrue("u5" !in heard && "u6" !in heard, "borrowed songs were recorded: $heard")
             assertTrue(db.songsQueries.allSongs().executeAsList().filter { it.unique_id in setOf("u5", "u6") }.all { it.last_played_at == null }, "borrowed songs went on Recently played")
+            // The session queue is saved by a collector behind the queue change; poll rather than sleep.
+            await { repo.pref("session_queue") == "u1,u2,u3,u4" }
             assertEquals("u1,u2,u3,u4", repo.pref("session_queue"))
         } finally {
             controller.release()
@@ -357,7 +367,8 @@ class PlaybackControllerTest {
             // Paused by hand: the deleted song leaves, the next one does not start.
             controller.isDeleted = { it.unique_id == "u3" }
             controller.pause()
-            delay(400)
+            // The pause lands through a fade; forcing Error before it lands would be overwritten by the fade's pause.
+            await { engine.mutableState.value == PlayerState.Paused }
             val plays = engine.playCalls
             engine.mutableState.value = PlayerState.Error
             await { engine.lastQueue.map { it.uri } == listOf("tg-u1", "tg-u4") }
@@ -497,14 +508,15 @@ class PlaybackControllerTest {
         null, null, null, null,
     )
 
+    // Generous on purpose: on a loaded CI runner the controller's dispatcher can lag seconds behind these polls.
     private suspend fun await(cond: () -> Boolean) {
-        withTimeout(5_000) {
+        withTimeout(30_000) {
             while (!cond()) delay(10)
         }
     }
 
     private suspend fun <T> StateFlow<T>.awaitValue(pred: (T) -> Boolean): T =
-        withTimeout(5_000) { first(pred) }
+        withTimeout(30_000) { first(pred) }
 
     private fun albumSong(id: Long, album: String) = song(id).copy(album = album)
 
@@ -1023,7 +1035,7 @@ class PlaybackControllerTest {
             val playsBefore = engine.playCalls
             engine.mutableState.value = PlayerState.Ended
             // Polled: the replay can leave the shown state equal to what it was, so the flow need not emit again.
-            withTimeout(5_000) { while (engine.playCalls <= playsBefore || !controller.nowPlayingStatic.value.isPlaying) kotlinx.coroutines.delay(10) }
+            withTimeout(30_000) { while (engine.playCalls <= playsBefore || !controller.nowPlayingStatic.value.isPlaying) kotlinx.coroutines.delay(10) }
 
             // Repeat.OFF at end of queue extends with Smart Shuffle picks instead of stopping.
             controller.setRepeat(Repeat.OFF)

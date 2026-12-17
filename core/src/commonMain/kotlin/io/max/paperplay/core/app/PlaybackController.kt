@@ -740,6 +740,8 @@ class PlaybackController(
         val l = lent ?: return null
         finishListening()
         listening = null
+        // finishListening keeps the count when no song is being listened to yet; borrowed samples must not outlive the loan.
+        listenedMs = 0
         lent = null
         privateSession = l.privateSession
         return l
