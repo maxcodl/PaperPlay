@@ -6,6 +6,10 @@ Nothing is sent to any other service.
 
 Built with Kotlin and Compose Multiplatform.
 
+## Screenshots
+
+### Desktop
+
 <p align="center">
   <img src="docs/screenshots/desktop-home.png" width="100%" alt="Desktop: home">
 </p>
@@ -19,6 +23,8 @@ Built with Kotlin and Compose Multiplatform.
   <img src="docs/screenshots/desktop-profile.png" width="49%" alt="Desktop: profile with listening stats">
   <img src="docs/screenshots/desktop-eq.png" width="49%" alt="Desktop: equalizer">
 </p>
+
+### Phone
 
 <p align="center">
   <img src="docs/screenshots/phone-home.png" width="30%" alt="Phone: home">
