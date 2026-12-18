@@ -204,13 +204,15 @@ jobs:
           Copy-Item "$($src.FullName)\plugins" "$dst\plugins" -Recurse
           "PAPERPLAY_VLC=$($src.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      # libmpv for the mpv engine (LGPL build, no GPL code), a pinned build with its checksum. Not in the repository.
+      # libmpv for the mpv engine (LGPL build, no GPL code), a pinned build with its checksum. Not in the repository. Mirrored as an asset of the
+      # deps-libmpv-20261217 release of this repo (upstream deletes old builds, which broke the app once). To upgrade: upload the new build
+      # under a new deps-libmpv-<date> release (source: github.com/zhongfly/mpv-winbuild) and change the url and sha below.
       # The build fails if it cannot be fetched: an installer without it silently plays through VLC.
       - name: Get libmpv
         shell: pwsh
         run: |
-          $url = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-16-543a8c2c59/mpv-dev-lgpl-x86_64-20261116-git-543a8c2c59.7z'
-          $sha = '9df5586a2520b43614cd249e7827fc11be3cf35f1bfe87628947d0b08a503c34'
+          $url = 'https://github.com/maxcodl/PaperPlay/releases/download/deps-libmpv-20261217/mpv-dev-lgpl-x86_64-20261217-git-af46702b05.7z'
+          $sha = '8731bbbfa08b2359b45eb53579ac22e37c1637cbf1bcdafd10f423db8ff1f61c'
           $f = "$env:RUNNER_TEMP\mpv.7z"
           curl.exe --fail --location --retry 3 --silent --show-error -o $f $url
           if ($LASTEXITCODE -ne 0) { throw "libmpv download failed (curl exit code $LASTEXITCODE)" }

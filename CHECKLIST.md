@@ -864,7 +864,11 @@ elease` must say Java 25 and the setup exe must start.
 - [ ] Match check: verify iTunes/MusicBrainz results (title, artist, duration) before accepting them, and a "weak match" list. 174 songs are unmatched, 181 have no source, and the hand-chosen covers (64) came from wrong matches. Hand-chosen covers must never be overwritten by a lookup; check that path.
 - [ ] Only if still needed: fetch covers from their URL (2,734 of 3,173 have one; 439 do not, 30 hand-chosen are local files) with thumbnails and a limited disk cache.
 - [ ] HRTF headphone surround on both platforms (PC `sofalizer` exists in the shipped libmpv; the phone needs a Rust stage). Needs a SOFA set with a clean licence.
-- [ ] PC: make mpv the default engine when libmpv is present, then remove VLC in a later release. De-esser and dynamic bass are phone only.
+- [~] PC: mpv is the default engine when libmpv is present; remove VLC in a later release. De-esser and dynamic bass are phone only.
+- [ ] Check on the PC: the engine row in Settings shows "Playing with mpv/VLC" and the restart hint after a flip; the bit-perfect button is greyed with the reason on Bluetooth and on the VLC fallback.
+- [ ] Check the next release build: the `Get libmpv` step passes and the installer holds `resources\mpv\windows\libmpv-2.dll` (the 17 Dec installer lacked it, so VLC played).
+- [ ] VLC fallback resampling (speex q10) is unmeasured; a headless capture through libvlc's callback output gave garbage, try a WASAPI loopback recording.
+- [ ] Recommender "skipped" cutoff is still 30 s while Recently played is 20 s (`Mixes.kt`, `PlayEvents.kt`); align them if a 20-30 s listen should not count as a skip.
 - [ ] CI run 146 on `main`: every build job passed, "Publish release" failed at "Release notes and checksums" (log needed from GitHub).
 - [ ] `RecommenderTest.replay_learns_better_than_a_coin` fails every time (another session's uncommitted recs work, not covers).
 - [ ] Phone and PC library gap: after both scans, compare song counts; clear the deletion record first if the phone is lower.
