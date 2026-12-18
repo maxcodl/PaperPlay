@@ -2,6 +2,15 @@
 
 All notable changes to PaperPlay are listed here, newest first. Each stable release adds its section automatically.
 
+## [1.29.2] - 2026-12-18
+
+### Other changes
+- CI fetches libmpv from this repo's own release so the download cannot vanish ([`674cf5f`](https://github.com/maxcodl/PaperPlay/commit/674cf5f765069d84bdbbaa6694959637693c82f5))
+- Recently played after 20 s, and the mpv switch shows which engine plays ([`5c0d303`](https://github.com/maxcodl/PaperPlay/commit/5c0d303befc2306ed6f6bb37da478114ecb13532))
+- Release fails without libmpv; VLC fallback uses the best allowed resampler and the bit-perfect button says why it is off ([`9cf52d3`](https://github.com/maxcodl/PaperPlay/commit/9cf52d3d33db7849469f0c2ff824996449b1a82c))
+
+**Full changes:** [v1.29.1...v1.29.2](https://github.com/maxcodl/PaperPlay/compare/v1.29.1...v1.29.2)
+
 ## [1.29.1] - 2026-12-17
 
 ### Fixed
