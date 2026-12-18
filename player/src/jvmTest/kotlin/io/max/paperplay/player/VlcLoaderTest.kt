@@ -15,13 +15,14 @@ class VlcLoaderTest {
         val winArgs = buildVlcArgs(isWindows = true, loaderArgs = listOf("--plugin-path=/w"), extraArgs = arrayOf("--aout=dummy"))
         assertTrue("--aout=mmdevice" in winArgs)
         assertTrue("--no-video" in winArgs)
-        assertTrue("--audio-resampler=soxr" in winArgs)
+        assertTrue("--audio-resampler=speex_resampler" in winArgs)
+        assertTrue("--speex-resampler-quality=10" in winArgs)
         assertEquals("--aout=dummy", winArgs.last())
 
         val linuxArgs = buildVlcArgs(isWindows = false, loaderArgs = listOf("--plugin-path=/usr/lib/vlc/plugins"), extraArgs = emptyArray())
         assertFalse("--aout=mmdevice" in linuxArgs)
         assertTrue("--no-video" in linuxArgs)
-        assertTrue("--audio-resampler=soxr" in linuxArgs)
+        assertTrue("--audio-resampler=speex_resampler" in linuxArgs)
         assertTrue("--plugin-path=/usr/lib/vlc/plugins" in linuxArgs)
     }
 

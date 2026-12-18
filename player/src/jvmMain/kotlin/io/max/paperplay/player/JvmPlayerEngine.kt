@@ -38,7 +38,10 @@ class JvmPlayerEngine(vararg vlcArgs: String) : PlayerEngine {
     override val outputInfo: StateFlow<OutputInfo?> = _info
     override val supportsBitPerfect: Boolean = false
     override val bitPerfectStatus: StateFlow<BitPerfectStatus> = MutableStateFlow(
-        BitPerfectStatus.Unsupported("Switch to the mpv audio engine for bit-perfect output"),
+        BitPerfectStatus.Unsupported(
+            if (PcEngine.useMpv) "mpv engine not found, so VLC plays at lower quality. Reinstall PaperPlay for bit-perfect"
+            else "Turn on the mpv audio engine in Settings for bit-perfect output",
+        ),
     )
     @Volatile private var eqGains: List<Float>? = null
 
@@ -333,7 +336,9 @@ internal fun buildVlcArgs(
 ): Array<String> = buildList {
     add("--no-video")
     if (isWindows) add("--aout=mmdevice")
-    add("--audio-resampler=soxr")
+    // libvlc 3 ships no soxr, and the bundled libsamplerate is GPL; speex (BSD) at its top quality is the best allowed resampler.
+    add("--audio-resampler=speex_resampler")
+    add("--speex-resampler-quality=10")
     addAll(loaderArgs)
     addAll(extraArgs)
 }.toTypedArray()

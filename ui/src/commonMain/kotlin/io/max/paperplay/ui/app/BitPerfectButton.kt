@@ -62,6 +62,9 @@ fun BitPerfectButton(on: Boolean, off: Color, iconSize: Modifier, unavailable: S
 fun bitPerfectUnavailable(backend: PlayerControls): String? {
     val bluetooth = !io.max.paperplay.ui.isPhone && backend.outputInfo.collectAsState().value?.bluetooth == true
     if (bluetooth) return "Not supported on Bluetooth devices"
+    // The VLC fallback cannot do it, and it cannot see the output either, so the Bluetooth check above never fires there.
+    val status = backend.bitPerfectStatus.collectAsState().value
+    if (!io.max.paperplay.ui.isPhone && status is io.max.paperplay.player.BitPerfectStatus.Unsupported) return status.reason
     if (!io.max.paperplay.ui.isPhone) {
         io.max.paperplay.ui.bitPerfectHardwareUnavailable()?.let { return it }
     }

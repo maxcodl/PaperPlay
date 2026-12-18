@@ -204,10 +204,9 @@ jobs:
           Copy-Item "$($src.FullName)\plugins" "$dst\plugins" -Recurse
           "PAPERPLAY_VLC=$($src.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      # libmpv for the optional mpv engine (LGPL build, no GPL code), a pinned build with its checksum. If it cannot be fetched the app is
-      # built without it and stays on VLC. Not in the repository.
+      # libmpv for the mpv engine (LGPL build, no GPL code), a pinned build with its checksum. Not in the repository.
+      # The build fails if it cannot be fetched: an installer without it silently plays through VLC.
       - name: Get libmpv
-        continue-on-error: true
         shell: pwsh
         run: |
           $url = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-16-543a8c2c59/mpv-dev-lgpl-x86_64-20261116-git-543a8c2c59.7z'
@@ -221,6 +220,7 @@ jobs:
           $dst = "desktopApp\src\jvmMain\resources\mpv\windows"
           New-Item -ItemType Directory -Force $dst | Out-Null
           Copy-Item "$env:RUNNER_TEMP\mpv\libmpv-2.dll" $dst
+          if (-not (Test-Path "$dst\libmpv-2.dll")) { throw "libmpv-2.dll missing after unzip" }
           "libmpv: {0:N1} MB" -f ((Get-Item "$dst\libmpv-2.dll").Length / 1MB)
 
       # The equalizer's maths for the desktop app; packed by stagePackagingResources.
