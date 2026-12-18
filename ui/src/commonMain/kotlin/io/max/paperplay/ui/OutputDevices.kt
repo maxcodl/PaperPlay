@@ -7,4 +7,5 @@ expect fun defaultOutputLabel(): String
 expect fun bitPerfectHardwareUnavailable(): String?
 expect fun isLinuxDesktopPlatform(): Boolean
 expect fun supportsTaskbarButtons(): Boolean
-expect fun mpvEngineSubtitle(): String
+/** The engine switch's subtitle on PC; [selected] is "mpv" or "vlc". Empty on the phone. */
+expect fun mpvEngineSubtitle(selected: String): String

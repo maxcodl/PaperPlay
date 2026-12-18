@@ -13,8 +13,8 @@ actual fun isLinuxDesktopPlatform(): Boolean = LinuxPaths.isLinux()
 
 actual fun supportsTaskbarButtons(): Boolean = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
-actual fun mpvEngineSubtitle(): String = if (LinuxPaths.isLinux()) {
-    "Equalizer with bass, direct ALSA bit-perfect output and earphone profiles. Uses system libmpv (libmpv2); without it the player stays on VLC. Restart to apply"
+actual fun mpvEngineSubtitle(selected: String): String = io.max.paperplay.player.PcEngine.status(selected) + ". " + if (LinuxPaths.isLinux()) {
+    "Equalizer with bass, direct ALSA bit-perfect output and earphone profiles. Uses system libmpv (libmpv2); without it the player stays on VLC"
 } else {
-    "Equalizer with bass, exclusive output and earphone profiles. Needs libmpv next to the app; without it the player stays on VLC. Restart to apply"
+    "Equalizer with bass, exclusive output and earphone profiles. Needs libmpv next to the app; without it the player stays on VLC"
 }

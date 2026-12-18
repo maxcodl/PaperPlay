@@ -349,6 +349,20 @@ object PcEngine {
     /** Whether the mpv library was found, for a message in the settings. */
     val mpvFound: Boolean get() = MpvLoader.available
 
+    /** The engine that really started ("mpv", "vlc" or "none"); null until the first song starts it. */
+    @Volatile var active: String? = null
+
+    /** The line under the engine switch: what plays now, and what a restart will change. [selected] is "mpv" or "vlc". */
+    fun status(selected: String, active: String? = this.active, mpvFound: Boolean = this.mpvFound): String = when {
+        active == null -> "Starts with the first song"
+        active == "none" -> "No audio engine found"
+        selected == "mpv" && active == "vlc" && !mpvFound -> "mpv not found, playing with VLC"
+        selected != active -> "Playing with ${label(active)}. Restart PaperPlay to switch to ${label(selected)}"
+        else -> "Playing with ${label(active)}"
+    }
+
+    private fun label(engine: String) = if (engine == "vlc") "VLC" else engine
+
     /**
      * Probes the desktop audio engine headlessly without opening an audio device (`ao=null` / `--aout=dummy`).
      * Used by `--selftest` and tests.
@@ -378,13 +392,14 @@ internal fun createDesktopPlayerEngine(
         val mpv = runCatching { mpvFactory() }
             .onFailure { PlayLog.log("mpv", "mpv engine init failed, falling back to VLC: ${it::class.simpleName}: ${it.message}") }
             .getOrNull()
-        if (mpv != null) return mpv
+        if (mpv != null) { PcEngine.active = "mpv"; return mpv }
         PlayLog.log("mpv", "the mpv library was not found, so VLC plays")
     }
     return try {
-        vlcFactory()
+        vlcFactory().also { PcEngine.active = "vlc" }
     } catch (t: Throwable) {
         PlayLog.log("vlc", "vlc engine init failed ($NO_AUDIO_ENGINE_MESSAGE): ${t::class.simpleName}: ${t.message}")
+        PcEngine.active = "none"
         UnavailablePlayerEngine(NO_AUDIO_ENGINE_MESSAGE)
     }
 }

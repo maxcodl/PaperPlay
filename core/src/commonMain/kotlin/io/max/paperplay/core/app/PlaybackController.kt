@@ -89,7 +89,7 @@ private const val SMART_TARGET_LOOKAHEAD = 8
 private const val MAX_LISTEN_STEP_MS = 5_000L
 
 /** A song goes on Recently played once this much of it was heard, from any screen or source. */
-const val RECENT_AFTER_MS = 30_000L
+const val RECENT_AFTER_MS = 20_000L
 
 /** A second rewind press within this long goes to the song before; one press only plays the song again from the start. */
 const val PREVIOUS_AGAIN_MS = 2_500L

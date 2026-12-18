@@ -586,7 +586,7 @@ internal fun SettingsPage(
             if (!isPhone) {
                 var engine by remember { mutableStateOf(backend.pcEngine()) }
                 SwitchRow("Use the mpv audio engine", engine == "mpv", { engine = if (it) "mpv" else "vlc"; backend.setPcEngine(engine) }, Icons.Rounded.GraphicEq,
-                    io.max.paperplay.ui.mpvEngineSubtitle())
+                    io.max.paperplay.ui.mpvEngineSubtitle(engine))
             }
             SettingsSection("Sound") {
             // Unified Bit-perfect switch across Android and desktop.

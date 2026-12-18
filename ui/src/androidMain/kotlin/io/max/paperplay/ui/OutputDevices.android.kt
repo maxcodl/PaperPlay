@@ -10,4 +10,4 @@ actual fun isLinuxDesktopPlatform(): Boolean = false
 
 actual fun supportsTaskbarButtons(): Boolean = false
 
-actual fun mpvEngineSubtitle(): String = ""
+actual fun mpvEngineSubtitle(selected: String): String = ""

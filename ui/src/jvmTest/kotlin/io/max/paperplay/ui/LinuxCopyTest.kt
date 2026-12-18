@@ -11,7 +11,7 @@ class LinuxCopyTest {
     fun linuxUiCopyContainsNoWindowsStrings() {
         assumeTrue("Linux copy test runs on Linux", LinuxPaths.isLinux())
         assertFalse(defaultOutputLabel().contains("Windows", ignoreCase = true))
-        assertFalse(mpvEngineSubtitle().contains("next to the app", ignoreCase = true))
+        assertFalse(mpvEngineSubtitle("mpv").contains("next to the app", ignoreCase = true))
         assertFalse(supportsTaskbarButtons())
         assertTrue(isLinuxDesktopPlatform())
     }
