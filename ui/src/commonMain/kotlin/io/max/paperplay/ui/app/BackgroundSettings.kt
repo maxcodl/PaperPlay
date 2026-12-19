@@ -13,9 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -258,7 +265,7 @@ fun ColorRow(title: String, argb: Int, onPick: (Int) -> Unit) {
     if (open) ColorPickerDialog(title, Color(argb), { onPick(it.toArgbInt()) }, { open = false })
 }
 
-/** Hue, saturation and brightness sliders with a live swatch. */
+/** A colour field (saturation across, brightness down) for the chosen hue, a hue slider and a hex code, with a live swatch. */
 @Composable
 fun ColorPickerDialog(title: String, initial: Color, onPick: (Color) -> Unit, onDismiss: () -> Unit) {
     val start = remember(initial) { toHsv(initial) }
@@ -266,19 +273,49 @@ fun ColorPickerDialog(title: String, initial: Color, onPick: (Color) -> Unit, on
     var s by remember { mutableFloatStateOf(start[1]) }
     var v by remember { mutableFloatStateOf(start[2]) }
     val current = hsvToColor(h, s, v)
+    var hex by remember { mutableStateOf(current.toHex()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = overlayRim(appShape(28.dp, CornerArea.Dialogs)), shape = appShape(28.dp, CornerArea.Dialogs), containerColor = overlayColor(),
         title = { Text(title) },
         text = {
             Column {
-                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(current))
+                Box(
+                    Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp))
+                        .drawBehind {
+                            drawRect(Brush.horizontalGradient(listOf(Color.White, hsvToColor(h, 1f, 1f))))
+                            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                            val at = Offset(s * size.width, (1f - v) * size.height)
+                            drawCircle(Color.White, 10.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
+                            drawCircle(Color.Black.copy(alpha = 0.4f), 11.5.dp.toPx(), at, style = Stroke(1.dp.toPx()))
+                        }
+                        .pointerInput(Unit) {
+                            fun pick(p: Offset) {
+                                s = (p.x / size.width).coerceIn(0f, 1f)
+                                v = 1f - (p.y / size.height).coerceIn(0f, 1f)
+                                hex = hsvToColor(h, s, v).toHex()
+                            }
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                pick(down.position); down.consume()
+                                drag(down.id) { pick(it.position); it.consume() }
+                            }
+                        },
+                )
                 Text("Hue", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
-                Slider(h, { h = it }, valueRange = 0f..360f)
-                Text("Saturation", style = MaterialTheme.typography.labelLarge)
-                Slider(s, { s = it }, valueRange = 0f..1f)
-                Text("Brightness", style = MaterialTheme.typography.labelLarge)
-                Slider(v, { v = it }, valueRange = 0f..1f)
+                Slider(h, { h = it; hex = hsvToColor(h, s, v).toHex() }, valueRange = 0f..360f)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(current).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)))
+                    OutlinedTextField(
+                        hex,
+                        { text ->
+                            hex = text
+                            parseHexColor(text)?.let { c -> toHsv(c).let { h = it[0]; s = it[1]; v = it[2] } }
+                        },
+                        Modifier.weight(1f), singleLine = true, label = { Text("Hex code") },
+                        isError = parseHexColor(hex) == null,
+                    )
+                }
             }
         },
         confirmButton = { TextButton({ onPick(current); onDismiss() }) { Text("Use") } },
@@ -286,9 +323,19 @@ fun ColorPickerDialog(title: String, initial: Color, onPick: (Color) -> Unit, on
     )
 }
 
-private fun Color.toArgbInt(): Int {
+internal fun Color.toArgbInt(): Int {
     fun ch(f: Float) = (f * 255f + 0.5f).toInt().coerceIn(0, 255)
     return (0xFF shl 24) or (ch(red) shl 16) or (ch(green) shl 8) or ch(blue)
+}
+
+/** "#RRGGBB" in capitals. */
+internal fun Color.toHex(): String = "#" + (toArgbInt() and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
+
+/** A colour from "RRGGBB" or "#RRGGBB" (spaces ignored), or null when it is not one. */
+internal fun parseHexColor(text: String): Color? {
+    val t = text.trim().removePrefix("#")
+    if (t.length != 6 || t.any { it.lowercaseChar() !in "0123456789abcdef" }) return null
+    return Color((0xFF000000 or t.toLong(16)).toInt())
 }
 
 /** Hue 0..360, saturation 0..1, value 0..1. */

@@ -142,8 +142,11 @@ class UiPrefs(private val read: (String) -> String?, private val write: (String,
         private set
     var amoled by mutableStateOf(read("theme_amoled") != "false")
         private set
-    /** "dynamic", "cover" or an accent id. */
+    /** "dynamic", "cover", "custom" or an accent id. */
     var accent by mutableStateOf(read("theme_accent") ?: "dynamic")
+        private set
+    /** The accent picked by hand (accent "custom"), as ARGB. */
+    var customAccent by mutableStateOf(read("theme_accent_custom")?.toIntOrNull() ?: 0xFF7C5CFF.toInt())
         private set
     var floatingNav by mutableStateOf(read("floating_nav") != "false")
         private set
@@ -355,6 +358,7 @@ class UiPrefs(private val read: (String) -> String?, private val write: (String,
     fun putThemeMode(m: ThemeMode) { themeMode = m; write("theme_mode", m.name.lowercase()) }
     fun putAmoled(on: Boolean) { amoled = on; write("theme_amoled", "$on") }
     fun putAccent(id: String) { accent = id; write("theme_accent", id) }
+    fun putCustomAccent(argb: Int) { customAccent = argb; write("theme_accent_custom", "$argb"); putAccent("custom") }
     fun putFloatingNav(on: Boolean) { floatingNav = on; write("floating_nav", "$on") }
     fun putCoverGradient(on: Boolean) = putBackground(if (on) BgMode.Cover else BgMode.Plain)
     fun putBackground(m: BgMode) { background = m; write("bg_mode", m.name.lowercase()); write("cover_gradient", "${m != BgMode.Plain}") }
@@ -408,7 +412,7 @@ class UiPrefs(private val read: (String) -> String?, private val write: (String,
     }
 
     /** The accent as ARGB, or null for dynamic and cover colours. */
-    val seed: Int? get() = accentOptions.firstOrNull { it.id == accent }?.color
+    val seed: Int? get() = if (accent == "custom") customAccent else accentOptions.firstOrNull { it.id == accent }?.color
 }
 
 /** Liquid glass material. Distances in dp. edgeStyle: 0 directional, 1 ambient, 2 plain. */

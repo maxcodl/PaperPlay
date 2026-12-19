@@ -315,8 +315,13 @@ internal fun SettingsPage(
                     else -> "Cards, bars and buttons use the colour picked below."
                 } + " The full-screen player always uses the song's own colours.",
             )
-            if (source == 2) androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp)) {
-                accentOptions.forEach { a -> Swatch(Color(a.color), prefs.accent == a.id, a.label) { prefs.putAccent(a.id) } }
+            if (source == 2) {
+                var pickCustom by remember { mutableStateOf(false) }
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp)) {
+                    accentOptions.forEach { a -> Swatch(Color(a.color), prefs.accent == a.id, a.label) { prefs.putAccent(a.id) } }
+                    Swatch(Color(prefs.customAccent), prefs.accent == "custom", "Custom") { pickCustom = true }
+                }
+                if (pickCustom) ColorPickerDialog("Custom colour", Color(prefs.customAccent), { prefs.putCustomAccent(it.toArgbInt()) }, { pickCustom = false })
             }
         }
         "look_background" -> BackgroundSettings(prefs)
