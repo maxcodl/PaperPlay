@@ -208,10 +208,15 @@ private fun Main(env: AppEnv, firstRun: Boolean, onTourDone: () -> Unit, onResto
     val coverUri by remember { derivedStateOf { pb.value.current?.coverUri } }
     // The desktop has no wallpaper colour, so "dynamic" there follows the cover art of the playing song.
     val coverAccent = prefs.accent == "cover" || (prefs.accent == "dynamic" && !isPhone)
-    val seed = if (coverAccent) io.max.paperplay.ui.app.CoverSeeds.seed(coverUri) else prefs.seed
+    val christmas = prefs.christmasOn
+    val seed = when {
+        christmas -> io.max.paperplay.ui.app.CHRISTMAS_RED
+        coverAccent -> io.max.paperplay.ui.app.CoverSeeds.seed(coverUri)
+        else -> prefs.seed
+    }
     val reduceMotion = prefs.reduceMotion || rememberSystemReduceMotion()
     val effectiveUiStyle = io.max.paperplay.ui.app.resolveEffectiveUiStyle(prefs)
-    PaperPlayTheme(dark = dark, seed = seed, dynamic = prefs.accent == "dynamic", amoled = prefs.amoled, uiStyle = effectiveUiStyle, solidOverlays = prefs.look(io.max.paperplay.ui.app.LookGroup.Overlays) != io.max.paperplay.ui.app.Look.Glass) {
+    PaperPlayTheme(dark = dark, seed = seed, dynamic = !christmas && prefs.accent == "dynamic", amoled = prefs.amoled, uiStyle = effectiveUiStyle, solidOverlays = prefs.look(io.max.paperplay.ui.app.LookGroup.Overlays) != io.max.paperplay.ui.app.Look.Glass) {
         androidx.compose.runtime.CompositionLocalProvider(
             io.max.paperplay.ui.app.LocalUiPrefs provides prefs,
             io.max.paperplay.ui.theme.LocalReduceMotion provides reduceMotion,

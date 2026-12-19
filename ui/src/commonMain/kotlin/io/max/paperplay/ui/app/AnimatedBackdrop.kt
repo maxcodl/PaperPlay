@@ -43,8 +43,7 @@ fun AnimatedBackdrop(
     val clock = io.max.paperplay.ui.theme.LocalAmbientClock.current
         ?: io.max.paperplay.ui.theme.rememberAmbientClock(active = active)
     clock.subscribe(active = active)
-    // x, y, size, phase of every particle, in 0..1; made once.
-    val seeds = remember { Random(7).let { r -> FloatArray(MAX_PARTS * 4) { r.nextFloat() } } }
+    val seeds = remember { particleSeeds() }
     val path = remember { Path() }
     Canvas(modifier.fillMaxSize()) {
         drawRect(bg)
@@ -58,6 +57,20 @@ fun AnimatedBackdrop(
         }
     }
 }
+
+/** The Christmas theme's snow: white flakes falling over whatever is behind, on the same clock as the animated backgrounds. */
+@Composable
+fun SnowOverlay(modifier: Modifier = Modifier, playing: Boolean = true) {
+    val active = playing && !io.max.paperplay.ui.theme.LocalReduceMotion.current
+    val clock = io.max.paperplay.ui.theme.LocalAmbientClock.current
+        ?: io.max.paperplay.ui.theme.rememberAmbientClock(active = active)
+    clock.subscribe(active = active)
+    val seeds = remember { particleSeeds() }
+    Canvas(modifier.fillMaxSize()) { drawSnow(seeds, clock.seconds, Color.White, 0.3f) }
+}
+
+/** x, y, size, phase of every particle, in 0..1; the same every time. */
+private fun particleSeeds() = Random(7).let { r -> FloatArray(MAX_PARTS * 4) { r.nextFloat() } }
 
 private fun count(density: Float, min: Int, max: Int) = (min + (max - min) * density.coerceIn(0f, 1f)).toInt().coerceAtMost(MAX_PARTS)
 

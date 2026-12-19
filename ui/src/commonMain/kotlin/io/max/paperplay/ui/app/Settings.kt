@@ -293,6 +293,7 @@ internal fun SettingsPage(
             SectionLabel("Theme")
             ChoiceRow(ThemeMode.entries, prefs.themeMode, { it.label }, prefs::putThemeMode)
             SwitchRow("True black", prefs.amoled, prefs::putAmoled, Icons.Rounded.DarkMode, "Pure black surfaces on dark, easier on OLED screens")
+            SwitchRow("Christmas theme", prefs.christmasOn, prefs::putChristmas, Icons.Rounded.AcUnit, "Falling snow and festive red colours. On through December until you turn it off")
             SectionLabel("Colours from")
             // One choice for the whole app: cards, bars and buttons all take their colour from here (the accent setting underneath).
             // The PC has no wallpaper colour, so "dynamic" there means the song, as it always did.
@@ -313,7 +314,8 @@ internal fun SettingsPage(
                     0 -> "Cards, bars and buttons take the playing song's cover colours and change with each song."
                     1 -> "Cards, bars and buttons take your phone wallpaper's colours."
                     else -> "Cards, bars and buttons use the colour picked below."
-                } + " The full-screen player always uses the song's own colours.",
+                } + " The full-screen player always uses the song's own colours." +
+                    (if (prefs.christmasOn) " While the Christmas theme is on, its red is used instead." else ""),
             )
             if (source == 2) {
                 var pickCustom by remember { mutableStateOf(false) }

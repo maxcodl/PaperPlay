@@ -145,6 +145,11 @@ class UiPrefs(private val read: (String) -> String?, private val write: (String,
     /** "dynamic", "cover", "custom" or an accent id. */
     var accent by mutableStateOf(read("theme_accent") ?: "dynamic")
         private set
+    /** Christmas theme: falling snow and a festive red accent. Unset means on through December; the switch stores a choice that then holds. */
+    var christmas by mutableStateOf(read("christmas")?.toBooleanStrictOrNull())
+        private set
+    val christmasOn: Boolean get() = christmas ?: (monthOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) == 12)
+    fun putChristmas(on: Boolean) { christmas = on; write("christmas", "$on") }
     /** The accent picked by hand (accent "custom"), as ARGB. */
     var customAccent by mutableStateOf(read("theme_accent_custom")?.toIntOrNull() ?: 0xFF7C5CFF.toInt())
         private set

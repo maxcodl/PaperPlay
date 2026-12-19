@@ -57,6 +57,7 @@ fun AppBackground(prefs: UiPrefs, coverUri: String?, base: Color, modifier: Modi
             BgMode.Wallpaper -> WallpaperLayer(prefs, base)
             BgMode.Animated -> AnimatedBackdrop(prefs.bgAnim, Color(prefs.bgAnimC1), Color(prefs.bgAnimC2), prefs.bgAnimSpeed, prefs.bgAnimDensity, playing = playing)
         }
+        if (prefs.christmasOn) SnowOverlay(playing = playing)
     }
 }
 
@@ -189,6 +190,7 @@ internal fun ModernBackdropHost(
                 )
             })
         }
+        if (prefs.christmasOn) SnowOverlay(playing = playing)
     }
 }
 

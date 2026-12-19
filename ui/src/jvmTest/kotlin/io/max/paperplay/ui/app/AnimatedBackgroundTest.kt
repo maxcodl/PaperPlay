@@ -25,6 +25,7 @@ class AnimatedBackgroundTest {
                 "bg_anim" -> "aurora"
                 "bg_anim_c1", "bg_anim_c2" -> "$bg"
                 "bg_anim_density" -> "0"
+                "christmas" -> "false"
                 else -> null
             }
         }, { _, _ -> })
