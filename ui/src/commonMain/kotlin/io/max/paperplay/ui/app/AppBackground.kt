@@ -78,9 +78,7 @@ internal fun ModernBackdropHost(
     val loader = LocalCoverLoader.current
     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
     val reducedTransparency = io.max.paperplay.ui.theme.LocalReducedTransparency.current
-    val animateBlooms = playing && !reduceMotion && prefs.background == BgMode.Animated
-    val clock = io.max.paperplay.ui.theme.LocalAmbientClock.current
-    clock?.subscribe(active = animateBlooms)
+    val animating = playing && !reduceMotion && prefs.background == BgMode.Animated
 
     val palette = androidx.compose.runtime.remember(coverUri, scheme.primary, scheme.tertiary) {
         val raw = CoverSeeds.palette(coverUri)
@@ -98,7 +96,7 @@ internal fun ModernBackdropHost(
 
     // Painted once into one picture and reused: its four see-through layers were painted again on every frame of a scroll (4x overdraw at
     // 120 Hz). Only an animated background has to be painted each frame, so it stays as it was.
-    val cached = if (animateBlooms) Modifier else Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    val cached = if (animating) Modifier else Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     Box(modifier.fillMaxSize().then(cached).background(floorColor)) {
         when (prefs.background) {
             BgMode.Plain -> {
@@ -113,7 +111,8 @@ internal fun ModernBackdropHost(
             BgMode.Wallpaper -> WallpaperLayer(prefs, base)
             // Cover without the picture: only its colours, as in the classic style.
             BgMode.Cover -> CoverWash(coverUri, floorColor, tokens.dark)
-            BgMode.CoverBlur, BgMode.Animated -> {
+            BgMode.Animated -> AnimatedBackdrop(prefs.bgAnim, Color(prefs.bgAnimC1), Color(prefs.bgAnimC2), prefs.bgAnimSpeed, prefs.bgAnimDensity, playing = playing)
+            BgMode.CoverBlur -> {
                 if (!reducedTransparency && !(tokens.dark && tokens.amoled && coverUri == null)) {
                     Crossfade(
                         targetState = coverUri,
@@ -145,8 +144,8 @@ internal fun ModernBackdropHost(
             }
         }
 
-        // Soft cover-palette radial blooms (static unless BgMode.Animated && playing && !reduceMotion).
-        if (!reducedTransparency && !(tokens.dark && tokens.amoled && prefs.background == BgMode.Plain)) {
+        // Soft cover-palette radial blooms; none over Animated, which shows only the person's own colours.
+        if (!reducedTransparency && prefs.background != BgMode.Animated && !(tokens.dark && tokens.amoled && prefs.background == BgMode.Plain)) {
             val c1 = palette[0]
             val c2 = palette.getOrElse(1) { scheme.tertiary }
             val bloomStrength = when {
@@ -155,7 +154,7 @@ internal fun ModernBackdropHost(
                 else -> 0.16f
             }
             Box(Modifier.fillMaxSize().drawBehind {
-                val t = if (animateBlooms && clock != null) clock.seconds else 0.5f
+                val t = 0.5f
                 val w = size.width
                 val h = size.height
                 val x1 = w * (0.26f + 0.12f * sin(t * 0.22f))
@@ -177,8 +176,9 @@ internal fun ModernBackdropHost(
             })
         }
 
-        // Luminance-clamped scrim so glass chrome and text maintain AA contrast in Dark, Light, and True Black.
-        if (prefs.background != BgMode.Plain || !tokens.dark) {
+        // Luminance-clamped scrim so glass chrome and text maintain AA contrast in Dark, Light, and True Black. Not over Animated: True Black's
+        // scrim is opaque at the bottom and hid the motion; the animation's own background colour sets the contrast, as in the classic style.
+        if (prefs.background != BgMode.Animated && (prefs.background != BgMode.Plain || !tokens.dark)) {
             Box(Modifier.fillMaxSize().drawBehind {
                 drawRect(
                     Brush.verticalGradient(
