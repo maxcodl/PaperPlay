@@ -2,6 +2,26 @@
 
 All notable changes to PaperPlay are listed here, newest first. Each stable release adds its section automatically.
 
+## [1.29.3] - 2026-12-20
+
+### Other changes
+- Smart shuffle: read the current song under the queue lock ([`d2c3a07`](https://github.com/maxcodl/PaperPlay/commit/d2c3a076db096fc9210186b88dcd6d1607ebb015))
+- Christmas theme: snow builds up on the bars and falls off ([`c6917cf`](https://github.com/maxcodl/PaperPlay/commit/c6917cf5fc5da4afa856143403ad5e664dbd40d9))
+- PlaybackControllerTest: wait for the queue change before setting engine state ([`aa4e3ab`](https://github.com/maxcodl/PaperPlay/commit/aa4e3abd7255559b834aad260f3a8464fb1713b7))
+- Christmas theme: Christmas songs card on Home ([`7fe6dbb`](https://github.com/maxcodl/PaperPlay/commit/7fe6dbb51efde7e5d7411c2dc78a540e1866cbaa))
+- Christmas theme: snow on the mini player and nav bar ([`efd02fc`](https://github.com/maxcodl/PaperPlay/commit/efd02fc6bb823ba3edd564eedaf81a6d04b19995))
+- Christmas theme: pine green second colour ([`ae4b45c`](https://github.com/maxcodl/PaperPlay/commit/ae4b45c25dd27bd944e71bf626bd7ba4670e587c))
+- Christmas theme: holiday greeting on Home and Profile ([`04f8ce0`](https://github.com/maxcodl/PaperPlay/commit/04f8ce04a3641ed037e3bf06d40c7573f69440e9))
+- CI shows where a test hung: full stack traces, and PlaybackControllerTest waits name the last state ([`6877013`](https://github.com/maxcodl/PaperPlay/commit/6877013693a706640d92bdf65d8d3af66267e2b9))
+- Simple, smaller snowflakes ([`c6b89c7`](https://github.com/maxcodl/PaperPlay/commit/c6b89c712769aec7b2f8fc1a2bba69c87cb78eaa))
+- Christmas snow is drawn once, in the background that is seen ([`d7b8ecf`](https://github.com/maxcodl/PaperPlay/commit/d7b8ecf008c2836533cfc688a5eb2faba46f6deb))
+- Snow is real snowflakes with depth and some turning, and keeps falling with no song playing ([`37a1d1b`](https://github.com/maxcodl/PaperPlay/commit/37a1d1b7c93c2a1932b21ca86bf76d0cab6bb52d))
+- Christmas theme: snow over the background and a red accent, on through December, with a switch to turn it off ([`8af4bbe`](https://github.com/maxcodl/PaperPlay/commit/8af4bbe2c1830059d9efdb61701e6f848f1169d4))
+- Colour picker with a colour field and hex code, and a custom accent colour ([`dcadf3c`](https://github.com/maxcodl/PaperPlay/commit/dcadf3cc6af9f84a0015f93c501db582b2e34712))
+- Animated background shows its animation in the Modern style instead of the cover ([`5859aa1`](https://github.com/maxcodl/PaperPlay/commit/5859aa1eef2a4185665581d178bee8df85c4e9de))
+
+**Full changes:** [v1.29.2...v1.29.3](https://github.com/maxcodl/PaperPlay/compare/v1.29.2...v1.29.3)
+
 ## [1.29.2] - 2026-12-18
 
 ### Other changes
