@@ -515,8 +515,17 @@ class PlaybackControllerTest {
         }
     }
 
+    // A timeout names the last value, so a hang on CI says what never came (the stack trace shows which wait).
     private suspend fun <T> StateFlow<T>.awaitValue(pred: (T) -> Boolean): T =
-        withTimeout(30_000) { first(pred) }
+        kotlinx.coroutines.withTimeoutOrNull(30_000) { first(pred) }
+            ?: throw AssertionError("timed out after 30 s; last value: ${describe(value)}")
+
+    private fun describe(v: Any?): String = if (v is NowPlaying) {
+        "song=${v.song?.unique_id} index=${v.index} queue=${v.queue.map { it.unique_id }} playing=${v.isPlaying} " +
+            "shuffleMode=${v.shuffleMode} repeat=${v.repeat} error=${v.error}"
+    } else {
+        v.toString()
+    }
 
     private fun albumSong(id: Long, album: String) = song(id).copy(album = album)
 

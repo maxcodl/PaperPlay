@@ -20,6 +20,10 @@ extra["appVersionCode"] = appVersionCode
 subprojects {
     tasks.withType<Test>().configureEach {
         timeout.set(java.time.Duration.ofMinutes(15))
-        if (System.getenv("CI") != null) testLogging.events("started", "passed", "failed")
+        if (System.getenv("CI") != null) {
+            testLogging.events("started", "passed", "failed")
+            // A failure shows its message and the test's own line, not only the exception type (a timeout said nothing about where it hung).
+            testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
     }
 }
