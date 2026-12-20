@@ -4,8 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -22,7 +26,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private const val MAX_PARTS = 200
-private const val TAU = 6.2831855f
+internal const val TAU = 6.2831855f
 private const val FRAME_NANOS = 33_000_000L
 
 /**
@@ -45,12 +49,15 @@ fun AnimatedBackdrop(
     clock.subscribe(active = active)
     val seeds = remember { particleSeeds() }
     val path = remember { Path() }
+    val sprites = if (anim == BgAnim.Snow) rememberSnowSprites() else null
+    val order = remember(seeds) { depthOrder(seeds) }
+    val tint = remember(particle) { ColorFilter.tint(particle) }
     Canvas(modifier.fillMaxSize()) {
         drawRect(bg)
         val t = clock.seconds * speed
         when (anim) {
             BgAnim.Stars -> drawStars(seeds, t, particle, density)
-            BgAnim.Snow -> drawSnow(seeds, t, particle, density)
+            BgAnim.Snow -> drawSnowflakes(sprites!!, seeds, order, count(density, 30, 180), t, tint)
             BgAnim.Bubbles -> drawBubbles(seeds, t, particle, density)
             BgAnim.Aurora -> drawAurora(t, particle, density)
             BgAnim.Waves -> drawWaves(path, t, particle, density)
@@ -58,16 +65,28 @@ fun AnimatedBackdrop(
     }
 }
 
-/** The Christmas theme's snow: white flakes falling over whatever is behind, on the same clock as the animated backgrounds. */
+/**
+ * The Christmas theme's snow: white flakes falling over whatever is behind, also while no song plays. It moves every frame the screen
+ * draws (120 a second on a 120 Hz phone) for smooth motion, and only while it can be seen: [visible] false (the full player covers the
+ * page), the app in the background or Reduce motion stop the frame loop, so nothing is drawn or woken then.
+ */
 @Composable
-fun SnowOverlay(modifier: Modifier = Modifier, playing: Boolean = true) {
-    val active = playing && !io.max.paperplay.ui.theme.LocalReduceMotion.current
-    val clock = io.max.paperplay.ui.theme.LocalAmbientClock.current
-        ?: io.max.paperplay.ui.theme.rememberAmbientClock(active = active)
-    clock.subscribe(active = active)
+fun SnowOverlay(modifier: Modifier = Modifier, visible: Boolean = true) {
+    val running = visible && rememberAppForeground() && !io.max.paperplay.ui.theme.LocalReduceMotion.current
+    var seconds by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        // Frame time, not time added up per layer: the page and the copy behind the glass bars show the same snow.
+        while (isActive) withFrameNanos { seconds = snowSeconds(it) }
+    }
     val seeds = remember { particleSeeds() }
-    Canvas(modifier.fillMaxSize()) { drawSnow(seeds, clock.seconds, Color.White, 0.3f) }
+    val order = remember(seeds) { depthOrder(seeds) }
+    val sprites = rememberSnowSprites()
+    Canvas(modifier.fillMaxSize()) { drawSnowflakes(sprites, seeds, order, count(0.3f, 30, 180), seconds, null) }
 }
+
+/** Seconds of a frame time, wrapped every hour so a Float keeps sub-millisecond steps (the snow jumps once at the wrap). */
+internal fun snowSeconds(frameNanos: Long): Float = (frameNanos % 3_600_000_000_000L) / 1_000_000_000f
 
 /** x, y, size, phase of every particle, in 0..1; the same every time. */
 private fun particleSeeds() = Random(7).let { r -> FloatArray(MAX_PARTS * 4) { r.nextFloat() } }
@@ -80,16 +99,6 @@ private fun DrawScope.drawStars(s: FloatArray, t: Float, c: Color, density: Floa
         val b = i * 4
         val twinkle = 0.5f + 0.5f * sin(t * (0.6f + s[b + 2] * 1.6f) + s[b + 3] * TAU)
         drawCircle(c.copy(alpha = 0.15f + 0.85f * twinkle), (0.6f + s[b + 2] * 1.6f) * this.density, Offset(s[b] * w, s[b + 1] * h))
-    }
-}
-
-private fun DrawScope.drawSnow(s: FloatArray, t: Float, c: Color, density: Float) {
-    val w = size.width; val h = size.height; val d = this.density
-    for (i in 0 until count(density, 30, 180)) {
-        val b = i * 4
-        val fall = (s[b + 1] * h + t * (18f + s[b + 2] * 40f) * d) % h
-        val x = s[b] * w + sin(t * 0.5f + s[b + 3] * TAU) * 18f * d
-        drawCircle(c.copy(alpha = 0.35f + 0.55f * s[b + 2]), (1.2f + s[b + 2] * 2.6f) * d, Offset(x, fall))
     }
 }
 

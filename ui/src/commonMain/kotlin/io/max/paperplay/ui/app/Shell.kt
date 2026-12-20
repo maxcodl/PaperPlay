@@ -442,7 +442,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
         Box(Modifier.fillMaxSize().onSizeChanged { phoneHeightPx = it.height.toFloat(); phoneWidthPx = it.width.toFloat() }) {
             // The page background alone is the layer glass cards and bars blur (content on it would recurse).
             Box(Modifier.fillMaxSize().drawWithContent { if (!playerController.isCovered) drawContent() }.then(if (anyGlass) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-                AppBackground(prefs, pb.current?.coverUri, base, playing = pb.playing && !playerController.isCovered)
+                AppBackground(prefs, pb.current?.coverUri, base, playing = pb.playing && !playerController.isCovered, visible = !playerController.isCovered)
             }
             if (isPhone) {
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -487,7 +487,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                 // backgrounds in the first frames was a large part of their cost.
                 var navBackground by remember { mutableStateOf(false) }
                 LaunchedEffect(homeWarm) { if (homeWarm) { kotlinx.coroutines.delay(2_500); navBackground = true } }
-                if (contentGlass && navBackground) AppBackground(prefs, pb.current?.coverUri, base, playing = false)
+                if (contentGlass && navBackground) AppBackground(prefs, pb.current?.coverUri, base, playing = false, visible = !playerController.isCovered)
                 Box(Modifier.fillMaxSize().padding(top = top, start = sideStart + railWidth, end = sideEnd)) {
                     // Each page is drawn from its own key, so the page that is leaving keeps showing what it showed.
                     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current

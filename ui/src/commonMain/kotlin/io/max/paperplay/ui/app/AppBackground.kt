@@ -41,10 +41,10 @@ enum class BgAnim(val label: String) { Stars("Stars"), Snow("Snow"), Aurora("Aur
  * Every mode ends on the theme's background colour or a scrim of it, so text keeps its contrast in light and dark.
  */
 @Composable
-fun AppBackground(prefs: UiPrefs, coverUri: String?, base: Color, modifier: Modifier = Modifier, playing: Boolean = true) {
+fun AppBackground(prefs: UiPrefs, coverUri: String?, base: Color, modifier: Modifier = Modifier, playing: Boolean = true, visible: Boolean = true) {
     val modernTokens = io.max.paperplay.ui.theme.LocalModernTokens.current
     if (modernTokens.enabled) {
-        ModernBackdropHost(prefs = prefs, coverUri = coverUri, base = base, playing = playing, modifier = modifier)
+        ModernBackdropHost(prefs = prefs, coverUri = coverUri, base = base, playing = playing, visible = visible, modifier = modifier)
         return
     }
     val dark = base.luminance() < 0.5f
@@ -57,7 +57,7 @@ fun AppBackground(prefs: UiPrefs, coverUri: String?, base: Color, modifier: Modi
             BgMode.Wallpaper -> WallpaperLayer(prefs, base)
             BgMode.Animated -> AnimatedBackdrop(prefs.bgAnim, Color(prefs.bgAnimC1), Color(prefs.bgAnimC2), prefs.bgAnimSpeed, prefs.bgAnimDensity, playing = playing)
         }
-        if (prefs.christmasOn) SnowOverlay(playing = playing)
+        if (prefs.christmasOn) SnowOverlay(visible = visible)
     }
 }
 
@@ -72,6 +72,7 @@ internal fun ModernBackdropHost(
     coverUri: String?,
     base: Color,
     playing: Boolean,
+    visible: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val tokens = io.max.paperplay.ui.theme.LocalModernTokens.current
@@ -190,7 +191,7 @@ internal fun ModernBackdropHost(
                 )
             })
         }
-        if (prefs.christmasOn) SnowOverlay(playing = playing)
+        if (prefs.christmasOn) SnowOverlay(visible = visible)
     }
 }
 

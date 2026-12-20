@@ -53,6 +53,38 @@ class ChristmasTest {
         }
     }
 
+    /** The snow at two moments one second apart, with no song playing; true when the two frames differ. */
+    private fun snowMoves(visible: Boolean): Boolean {
+        val prefs = UiPrefs({ k -> when (k) { "bg_mode" -> "plain"; "christmas" -> "true"; else -> null } }, { _, _ -> })
+        val scene = androidx.compose.ui.ImageComposeScene(width = 200, height = 400, density = androidx.compose.ui.unit.Density(1f)) {
+            io.max.paperplay.ui.theme.PaperPlayTheme(dark = true, dynamic = false, amoled = true) {
+                AppBackground(prefs, coverUri = null, base = androidx.compose.material3.MaterialTheme.colorScheme.background, playing = false, visible = visible)
+            }
+        }
+        try {
+            for (ms in 0L..1000L step 16) scene.render(ms * 1_000_000L)
+            val a = scene.render(1_000_000_000L).toComposeImageBitmap().toPixelMap()
+            for (ms in 1000L..2000L step 16) scene.render(ms * 1_000_000L)
+            val b = scene.render(2_000_000_000L).toComposeImageBitmap().toPixelMap()
+            for (x in 0 until a.width) for (y in 0 until a.height) if (a[x, y] != b[x, y]) return true
+            return false
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun snowFallsWhileNoSongPlaysAndStopsWhenHidden() {
+        assertTrue(snowMoves(visible = true), "snow should move with the song stopped")
+        assertFalse(snowMoves(visible = false), "snow should stand still while the full player covers the page")
+    }
+
+    @Test
+    fun snowSecondsKeepFrameSteps() {
+        val oneHourIn = 3_599_000_000_000L
+        assertEquals(1f / 120f, snowSeconds(oneHourIn + 8_333_333L) - snowSeconds(oneHourIn), 0.001f)
+    }
+
     @Test
     fun switchChoiceHoldsOverTheDefault() {
         val store = mutableMapOf<String, String>()
