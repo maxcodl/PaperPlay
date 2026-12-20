@@ -890,12 +890,13 @@ class PlaybackController(
         if (snapshotMode == mode) return@command
         runCatching { repo.setPref(PREF_SHUFFLE_MODE, mode.prefValue) }
 
-        // Pre-compute Smart Shuffle picks off-thread before acquiring the mutation gate.
-        val preIdx = engine.currentIndex.value
-        val preSong = entries.getOrNull(preIdx)?.song
+        // Pre-compute Smart Shuffle picks off-thread before acquiring the mutation gate. The current song is read under the
+        // gate: a queue change publishes its queue before the engine has it, and read in between the index is still -1.
+        val (preIdx, preEntries) = gate.withLock { engine.currentIndex.value to entries }
+        val preSong = preEntries.getOrNull(preIdx)?.song
         val preSmartPicks = if (mode == ShuffleMode.SMART && preSong != null) {
-            val head = entries.take(preIdx + 1)
-            val pinnedUpcoming = entries.drop(preIdx + 1).filter { it.userPinned }
+            val head = preEntries.take(preIdx + 1)
+            val pinnedUpcoming = preEntries.drop(preIdx + 1).filter { it.userPinned }
             val exclude = (head + pinnedUpcoming).map { it.song.unique_id }.toSet()
             val need = (SMART_TARGET_LOOKAHEAD - pinnedUpcoming.size).coerceAtLeast(1)
             smartCompute { smartBridge?.onEnable(preSong, meta.value.smartMode, exclude, need) }.orEmpty()

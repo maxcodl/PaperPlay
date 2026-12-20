@@ -526,7 +526,8 @@ class PlaybackControllerTest {
 
     private fun describe(v: Any?): String = if (v is NowPlaying) {
         "song=${v.song?.unique_id} index=${v.index} queue=${v.queue.map { it.unique_id }} playing=${v.isPlaying} " +
-            "shuffleMode=${v.shuffleMode} repeat=${v.repeat} error=${v.error}"
+            "shuffleMode=${v.shuffleMode} repeat=${v.repeat} error=${v.error} " +
+            "position=${v.positionMs} duration=${v.durationMs} buffered=${v.bufferedMs}"
     } else {
         v.toString()
     }
@@ -685,8 +686,8 @@ class PlaybackControllerTest {
             engine.mutablePositionMs.value = 45_000L
             engine.mutableBufferedMs.value = 120_000L
 
-            await {
-                val np = controller.nowPlaying.value
+            // awaitValue names the last value on a timeout (this wait timed out once on CI with no clue which part failed).
+            controller.nowPlaying.awaitValue { np ->
                 np.durationMs == 200_000L && np.positionMs == 45_000L && np.bufferedMs == 120_000L && np.isPlaying
             }
 
