@@ -4,6 +4,11 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import java.time.LocalDate
 import java.time.ZoneOffset
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -119,5 +124,41 @@ class ChristmasTest {
                 assertTrue(h in 100f..150f && s > 0.25f, "dark=$dark hue $h sat $s")
             }
         }
+    }
+
+    /** The mini player and the bottom bar, drawn with the Christmas theme [christmas]; saved to SHOT when set. */
+    private fun bars(christmas: Boolean): androidx.compose.ui.graphics.PixelMap {
+        val prefs = UiPrefs({ k -> when (k) { "christmas" -> "$christmas"; "floating_nav" -> "false"; else -> null } }, { _, _ -> })
+        val song = io.max.paperplay.ui.state.SongUi(id = "1", title = "Last Christmas", artist = "Wham!", durationSec = 240)
+        val scene = androidx.compose.ui.ImageComposeScene(width = 820, height = 330, density = androidx.compose.ui.unit.Density(2f)) {
+            io.max.paperplay.ui.theme.PaperPlayTheme(dark = true, seed = CHRISTMAS_RED, dynamic = false, amoled = false, second = CHRISTMAS_GREEN) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalUiPrefs provides prefs) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background).padding(top = 8.dp)) {
+                        MiniPlayer(io.max.paperplay.ui.state.PlaybackUiState(current = song, playing = true, durationMs = 240_000), {}, {}, {}, {}, progress = { 0.3f }, modifier = androidx.compose.ui.Modifier.padding(horizontal = 8.dp))
+                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(4.dp))
+                        NavBar(0, com.kyant.backdrop.backdrops.rememberLayerBackdrop(), prefs, 0.dp, {})
+                    }
+                }
+            }
+        }
+        try {
+            val img = scene.render()
+            System.getenv("SHOT")?.let { java.io.File("$it-$christmas.png").writeBytes(org.jetbrains.skia.Image.makeFromBitmap(org.jetbrains.skia.Bitmap.makeFromImage(img)).encodeToData()!!.bytes) }
+            return img.toComposeImageBitmap().toPixelMap()
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun snowLiesOnTheBarsOnlyWhileOn() {
+        fun white(px: androidx.compose.ui.graphics.PixelMap): Int {
+            var n = 0
+            for (x in 0 until px.width) for (y in 0 until px.height) { val c = px[x, y]; if (c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f) n++ }
+            return n
+        }
+        val off = white(bars(false))
+        val on = white(bars(true))
+        assertTrue(on > off + 1000, "white pixels: on $on, off $off")
     }
 }

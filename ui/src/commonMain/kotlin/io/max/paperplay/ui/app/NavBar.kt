@@ -143,7 +143,7 @@ fun NavBar(
         }
         // The bar blurs the page content behind it (the layer Shell records when the bar is Glass), not only the page background.
         androidx.compose.runtime.CompositionLocalProvider(io.max.paperplay.ui.LocalGlassBackdrop provides backdrop) {
-        Box(barMod.modernSurface(ModernSurfaceTier.Chrome, barShape, LookGroup.Nav, gradientBrush = dockBrush, blurOverride = prefs.glassBlur.dp)) {
+        Box(barMod.modernSurface(ModernSurfaceTier.Chrome, barShape, LookGroup.Nav, gradientBrush = dockBrush, blurOverride = prefs.glassBlur.dp).snowCap(prefs.christmasOn, barShape)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalInsideModernSurface provides true) {
                 Box(Modifier.fillMaxWidth().then(if (docked) Modifier.padding(bottom = inset) else Modifier)) { items() }
             }
@@ -151,13 +151,14 @@ fun NavBar(
         }
         return
     }
-    val bar = modifier.fillMaxWidth().height(height)
+    val capped = modifier.snowCap(prefs.christmasOn, if (docked) RectangleShape else RoundedCornerShape(corner))
+    val bar = capped.fillMaxWidth().height(height)
     when {
-        docked && glass -> GlassSurface(backdrop, modifier.fillMaxWidth().height(height + inset), cornerRadius = 0.dp, blur = prefs.glassBlur.dp, tintAlpha = prefs.glassTint) {
+        docked && glass -> GlassSurface(backdrop, capped.fillMaxWidth().height(height + inset), cornerRadius = 0.dp, blur = prefs.glassBlur.dp, tintAlpha = prefs.glassTint) {
             Box(Modifier.fillMaxSize().padding(bottom = inset)) { items() }
         }
         docked -> {
-            Box(modifier.fillMaxWidth().height(height + inset).background(MaterialTheme.colorScheme.surface)) { Box(Modifier.fillMaxSize().padding(bottom = inset)) { items() } }
+            Box(capped.fillMaxWidth().height(height + inset).background(MaterialTheme.colorScheme.surface)) { Box(Modifier.fillMaxSize().padding(bottom = inset)) { items() } }
         }
         glass -> GlassSurface(backdrop, bar, cornerRadius = corner, blur = prefs.glassBlur.dp, tintAlpha = prefs.glassTint) { items() }
         else -> {
@@ -322,6 +323,7 @@ fun MiniPlayer(
             .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
+            .snowCap(LocalUiPrefs.current?.christmasOn == true, RoundedCornerShape(12.dp))
             .semantics {
                 if (!state.playing && onDismissAccessibility != null) {
                     customActions = listOf(
@@ -434,6 +436,7 @@ private fun ModernMiniPlayer(
             .graphicsLayer { translationX = swipeOffset.value }
             .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)
             .modernSurface(ModernSurfaceTier.Chrome, pillShape, LookGroup.MiniPlayer, gradientBrush = pillGradient, blurOverride = (navPrefs?.glassBlur ?: tokens.dock.blurDp.value).dp)
+            .snowCap(navPrefs?.christmasOn == true, pillShape)
             .semantics {
                 contentDescription = "${song.title} by ${song.artist}, $stateDesc. Tap to open player, swipe left or right to change track, swipe up to expand$dismissHint."
                 val actionsList = buildList {
