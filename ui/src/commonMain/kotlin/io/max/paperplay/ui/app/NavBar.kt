@@ -143,7 +143,7 @@ fun NavBar(
         }
         // The bar blurs the page content behind it (the layer Shell records when the bar is Glass), not only the page background.
         androidx.compose.runtime.CompositionLocalProvider(io.max.paperplay.ui.LocalGlassBackdrop provides backdrop) {
-        Box(barMod.modernSurface(ModernSurfaceTier.Chrome, barShape, LookGroup.Nav, gradientBrush = dockBrush, blurOverride = prefs.glassBlur.dp).snowCap(prefs.christmasOn, barShape)) {
+        Box(barMod.snowCap(prefs.christmasOn, barShape, seed = 2).modernSurface(ModernSurfaceTier.Chrome, barShape, LookGroup.Nav, gradientBrush = dockBrush, blurOverride = prefs.glassBlur.dp)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalInsideModernSurface provides true) {
                 Box(Modifier.fillMaxWidth().then(if (docked) Modifier.padding(bottom = inset) else Modifier)) { items() }
             }
@@ -151,7 +151,7 @@ fun NavBar(
         }
         return
     }
-    val capped = modifier.snowCap(prefs.christmasOn, if (docked) RectangleShape else RoundedCornerShape(corner))
+    val capped = modifier.snowCap(prefs.christmasOn, if (docked) RectangleShape else RoundedCornerShape(corner), seed = 2)
     val bar = capped.fillMaxWidth().height(height)
     when {
         docked && glass -> GlassSurface(backdrop, capped.fillMaxWidth().height(height + inset), cornerRadius = 0.dp, blur = prefs.glassBlur.dp, tintAlpha = prefs.glassTint) {
@@ -321,9 +321,10 @@ fun MiniPlayer(
     Box(
         modifier.fillMaxWidth()
             .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)
+            // Before the clip: the snow lies above the bar's edge.
+            .snowCap(LocalUiPrefs.current?.christmasOn == true, RoundedCornerShape(12.dp), seed = 1)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .snowCap(LocalUiPrefs.current?.christmasOn == true, RoundedCornerShape(12.dp))
             .semantics {
                 if (!state.playing && onDismissAccessibility != null) {
                     customActions = listOf(
@@ -435,8 +436,9 @@ private fun ModernMiniPlayer(
             .height(pillHeight)
             .graphicsLayer { translationX = swipeOffset.value }
             .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)
+            // Before the surface, which clips: the snow lies above the bar's edge.
+            .snowCap(navPrefs?.christmasOn == true, pillShape, seed = 1)
             .modernSurface(ModernSurfaceTier.Chrome, pillShape, LookGroup.MiniPlayer, gradientBrush = pillGradient, blurOverride = (navPrefs?.glassBlur ?: tokens.dock.blurDp.value).dp)
-            .snowCap(navPrefs?.christmasOn == true, pillShape)
             .semantics {
                 contentDescription = "${song.title} by ${song.artist}, $stateDesc. Tap to open player, swipe left or right to change track, swipe up to expand$dismissHint."
                 val actionsList = buildList {

@@ -127,23 +127,25 @@ class ChristmasTest {
     }
 
     /** The mini player and the bottom bar, drawn with the Christmas theme [christmas]; saved to SHOT when set. */
-    private fun bars(christmas: Boolean): androidx.compose.ui.graphics.PixelMap {
-        val prefs = UiPrefs({ k -> when (k) { "christmas" -> "$christmas"; "floating_nav" -> "false"; else -> null } }, { _, _ -> })
+    private fun bars(christmas: Boolean, floating: Boolean = false): androidx.compose.ui.graphics.PixelMap {
+        val prefs = UiPrefs({ k -> when (k) { "christmas" -> "$christmas"; "floating_nav" -> "$floating"; else -> null } }, { _, _ -> })
         val song = io.max.paperplay.ui.state.SongUi(id = "1", title = "Last Christmas", artist = "Wham!", durationSec = 240)
         val scene = androidx.compose.ui.ImageComposeScene(width = 820, height = 330, density = androidx.compose.ui.unit.Density(2f)) {
             io.max.paperplay.ui.theme.PaperPlayTheme(dark = true, seed = CHRISTMAS_RED, dynamic = false, amoled = false, second = CHRISTMAS_GREEN) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalUiPrefs provides prefs) {
                     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background).padding(top = 8.dp)) {
                         MiniPlayer(io.max.paperplay.ui.state.PlaybackUiState(current = song, playing = true, durationMs = 240_000), {}, {}, {}, {}, progress = { 0.3f }, modifier = androidx.compose.ui.Modifier.padding(horizontal = 8.dp))
-                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(4.dp))
+                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(12.dp))
                         NavBar(0, com.kyant.backdrop.backdrops.rememberLayerBackdrop(), prefs, 0.dp, {})
                     }
                 }
             }
         }
         try {
+            // The snow is laid once the bar has a size, so it shows from the second frame.
+            scene.render()
             val img = scene.render()
-            System.getenv("SHOT")?.let { java.io.File("$it-$christmas.png").writeBytes(org.jetbrains.skia.Image.makeFromBitmap(org.jetbrains.skia.Bitmap.makeFromImage(img)).encodeToData()!!.bytes) }
+            System.getenv("SHOT")?.let { java.io.File("$it-$christmas-$floating.png").writeBytes(org.jetbrains.skia.Image.makeFromBitmap(org.jetbrains.skia.Bitmap.makeFromImage(img)).encodeToData()!!.bytes) }
             return img.toComposeImageBitmap().toPixelMap()
         } finally {
             scene.close()
@@ -159,6 +161,7 @@ class ChristmasTest {
         }
         val off = white(bars(false))
         val on = white(bars(true))
+        bars(true, floating = true)
         assertTrue(on > off + 1000, "white pixels: on $on, off $off")
     }
 

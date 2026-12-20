@@ -1,9 +1,6 @@
 package io.max.paperplay.ui.app
 
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
 
 /** The Christmas theme's accent: a festive red that replaces the chosen colours while the theme is on. */
 val CHRISTMAS_RED: Int = 0xFFC62828.toInt()
@@ -36,47 +33,6 @@ internal fun greetingFor(month: Int, day: Int, hour: Int, festive: Boolean): Str
 internal fun currentGreeting(): String {
     val m = io.max.paperplay.ui.nowMoment()
     return greetingFor(m.month, m.day, m.hour, LocalUiPrefs.current?.christmasOn == true)
-}
-
-/**
- * A still cap of snow along the top edge, inside [shape], drawn over the content when [on].
- * Lumps come from a fixed sequence, so the cap looks the same every frame and needs no animation.
- */
-internal fun androidx.compose.ui.Modifier.snowCap(on: Boolean, shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier =
-    if (!on) this else drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val clip = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
-        val cap = snowCapPath(size.width, 2.5f * density, 2.5f * density, 9f * density)
-        val shade = androidx.compose.ui.graphics.Path().apply { addPath(cap, androidx.compose.ui.geometry.Offset(0f, 1.2f * density)) }
-        onDrawWithContent {
-            drawContent()
-            clipPath(clip) {
-                drawPath(shade, androidx.compose.ui.graphics.Color(0xFF9DB4C8), alpha = 0.35f)
-                drawPath(cap, androidx.compose.ui.graphics.Color.White, alpha = 0.95f)
-            }
-        }
-    }
-
-/** The cap's outline: a [base] thick band under the top edge whose lower edge bulges by up to [lump] in drifts [minWidth] to 2.5x wider. */
-internal fun snowCapPath(width: Float, base: Float, lump: Float, minWidth: Float): androidx.compose.ui.graphics.Path {
-    val p = androidx.compose.ui.graphics.Path()
-    p.moveTo(0f, 0f)
-    p.lineTo(width, 0f)
-    var x = width
-    var i = 0
-    p.lineTo(x, base)
-    while (x > 0f) {
-        // A small fixed hash gives each drift its own width and height.
-        val r1 = ((i * 7919 + 13) % 101) / 100f
-        val r2 = ((i * 104_729 + 57) % 97) / 96f
-        val w = minWidth * (1f + 1.5f * r1)
-        val next = (x - w).coerceAtLeast(0f)
-        p.quadraticTo((x + next) / 2, base + lump * (0.4f + 0.6f * r2) * 2f, next, base)
-        x = next
-        i++
-    }
-    p.close()
-    return p
 }
 
 /** Id of the Christmas card that leads the mixes on Home while the theme is on. */

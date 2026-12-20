@@ -1,0 +1,282 @@
+package io.max.paperplay.ui.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+// Snow that builds up on a bar's top edge and falls off, the way a heightmap snow fall does it: one depth per column,
+// landing flakes add to it, snow slides to a lower neighbour where the slope is steeper than it can hold, and what
+// runs onto the rounded ends or grows too deep falls away. Written for this app from that technique.
+
+/** Columns are 1 dp wide. */
+private const val COLUMN_DP = 1f
+/** Flakes landing per second on each 100 dp of edge. */
+private const val LANDINGS_PER_100DP = 3f
+/** Steepest slope the snow holds, as rise per column: about 27 degrees, so drifts stay soft. */
+private const val REPOSE = 0.5f
+/** How fast the surface settles smooth, per second. */
+private const val SETTLE = 1.5f
+/** Downward pull on falling snow, dp per second squared. */
+private const val GRAVITY_DP = 900f
+/** Seconds a falling lump stays visible; powder goes sooner. */
+private const val LUMP_LIFE_S = 1.1f
+private const val POWDER_LIFE_S = 0.7f
+
+/** One falling piece: a lump made of three blobs, or a single speck of powder. */
+internal class FallingSnow(
+    var x: Float, var y: Float, var vx: Float, var vy: Float,
+    val radius: Float, val powder: Boolean, private val spin: Float,
+) {
+    var age = 0f
+    val life get() = if (powder) POWDER_LIFE_S else LUMP_LIFE_S
+    val alpha get() = (1f - age / life).coerceIn(0f, 1f).let { if (powder) it * it * 0.8f else it }
+
+    /** The blobs of this piece; a lump's three overlap so they read as one uneven shape. */
+    fun blobs(into: Path) {
+        if (powder) { into.addOval(Rect(Offset(x, y), radius)); return }
+        for (b in 0 until 3) {
+            val a = spin + b * 2f * PI.toFloat() / 3f
+            into.addOval(Rect(Offset(x + radius * 0.6f * cos(a), y + radius * 0.6f * sin(a)), radius * (0.6f + 0.15f * b)))
+        }
+    }
+}
+
+/**
+ * The snow on one top edge [width] px wide with [radius] px corners. [advance] moves it on; it holds no clock, so tests
+ * step it by hand. Same [seed], same snow.
+ */
+internal class SnowLedge(val width: Float, val radius: Float, val density: Float, seed: Int) {
+    val step = COLUMN_DP * density
+    val columns = (width / step).toInt().coerceAtLeast(2) + 1
+    val depth = FloatArray(columns)
+    /** 1 where the edge is flat, falling to 0 where a rounded end is too steep to hold snow. */
+    val holds = FloatArray(columns) { flatness(x(it), width, radius) }
+    val falling = ArrayList<FallingSnow>()
+    private val random = kotlin.random.Random(seed)
+    private var landings = 0f
+    private var leftFirst = false
+    private var breakAt = nextBreak()
+
+    fun x(column: Int) = (column * step).coerceAtMost(width)
+
+    /** The deepest the snow gets before a piece of it breaks off: 7 to 10 dp, new each time. */
+    private fun nextBreak() = (7f + 3f * random.nextFloat()) * density
+
+    fun advance(dt: Float) {
+        land(dt)
+        settle(dt)
+        slide()
+        shed()
+        breakOff()
+        fall(dt)
+    }
+
+    /** Flakes land at random places; each leaves a soft round bump about 9 dp wide. */
+    private fun land(dt: Float) {
+        landings += LANDINGS_PER_100DP * width / (100f * density) * dt
+        while (landings >= 1f) {
+            landings -= 1f
+            val c = random.nextInt(columns)
+            val size = (0.3f + 0.35f * random.nextFloat()) * density
+            for (k in -4..4) {
+                val i = c + k
+                if (i in 0 until columns) depth[i] += size * (0.5f + 0.5f * cos(k * PI.toFloat() / 5f)) * holds[i]
+            }
+        }
+    }
+
+    /** Each column moves a little toward the mean of its neighbours, so the surface rounds off as snow settles. */
+    private fun settle(dt: Float) {
+        val k = (SETTLE * dt).coerceAtMost(0.25f)
+        var prev = depth[0]
+        for (i in 1 until columns - 1) {
+            val here = depth[i]
+            if (holds[i] >= 0.5f) depth[i] = here + k * (prev + depth[i + 1] - 2 * here)
+            prev = here
+        }
+    }
+
+    /** Snow steeper than it can hold slides half the excess to the lower neighbour; the sweep turns each time. */
+    private fun slide() {
+        val most = REPOSE * step
+        leftFirst = !leftFirst
+        val range = if (leftFirst) 1 until columns else (columns - 2) downTo 0
+        val dir = if (leftFirst) -1 else 1
+        for (i in range) {
+            val j = i + dir
+            val excess = depth[i] - depth[j] - most
+            if (excess > 0f) {
+                depth[i] -= excess / 2
+                depth[j] += excess / 2
+            }
+        }
+    }
+
+    /** Snow that slid onto a rounded end gathers there and slides off as a small lump once about 2.5 dp has gathered. */
+    private fun shed() {
+        for (i in 0 until columns) {
+            if (holds[i] >= 0.5f || depth[i] < 2.5f * density) continue
+            val out = if (x(i) < width / 2) -1f else 1f
+            falling += FallingSnow(x(i), edgeY(x(i), width, radius) - depth[i] / 2, out * 25f * density, 0f,
+                (1f + 0.5f * random.nextFloat()) * density, powder = false, spin = random.nextFloat() * 2f * PI.toFloat())
+            depth[i] = 0f
+        }
+    }
+
+    /** Where the snow grew too deep, a piece 20 to 50 dp wide breaks off and falls as lumps and powder. */
+    private fun breakOff() {
+        var top = 0
+        for (i in 1 until columns) if (depth[i] > depth[top]) top = i
+        if (depth[top] < breakAt) return
+        breakAt = nextBreak()
+        val half = ((10f + 15f * random.nextFloat()) * density / step).toInt()
+        var c = top - half
+        while (c <= top + half) {
+            // One lump every 5 dp across the piece, sized by the snow it takes; more is taken in the middle.
+            var taken = 0f
+            for (i in c until c + (5f * density / step).toInt()) {
+                if (i !in 0 until columns) continue
+                val u = (i - top).toFloat() / half
+                val take = depth[i] * 0.85f * (1f - u * u).coerceAtLeast(0f)
+                depth[i] -= take
+                taken += take * step
+            }
+            if (taken > 0f) {
+                val cx = x((c + 2).coerceIn(0, columns - 1))
+                val r = sqrt(taken / PI.toFloat()).coerceIn(1f * density, 4.5f * density)
+                val y0 = edgeY(cx, width, radius) - r
+                falling += FallingSnow(cx, y0, (random.nextFloat() - 0.5f) * 30f * density, random.nextFloat() * 60f * density,
+                    r, powder = false, spin = random.nextFloat() * 2f * PI.toFloat())
+                repeat(3) {
+                    falling += FallingSnow(cx + (random.nextFloat() - 0.5f) * 2f * r, y0, (random.nextFloat() - 0.5f) * 50f * density,
+                        -random.nextFloat() * 25f * density, (0.4f + 0.4f * random.nextFloat()) * density, powder = true, spin = 0f)
+                }
+            }
+            c += (5f * density / step).toInt()
+        }
+    }
+
+    private fun fall(dt: Float) {
+        val it = falling.iterator()
+        while (it.hasNext()) {
+            val f = it.next()
+            f.age += dt
+            f.vy += GRAVITY_DP * density * dt
+            f.x += f.vx * dt
+            f.y += f.vy * dt
+            if (f.age >= f.life) it.remove()
+        }
+    }
+
+    /** The lying snow as one shape: its top line over the edge and its foot just under it. */
+    fun snowPath(): Path {
+        val p = Path()
+        for (i in 0 until columns) {
+            val y = edgeY(x(i), width, radius) - depth[i]
+            if (i == 0) p.moveTo(x(i), y) else p.lineTo(x(i), y)
+        }
+        for (i in columns - 1 downTo 0) p.lineTo(x(i), edgeY(x(i), width, radius) + minOf(depth[i], 1.2f * density) * 0.6f)
+        p.close()
+        return p
+    }
+}
+
+private val snowWhite = Color(0xFFF7FAFF)
+
+/** Draws the lying snow with a soft shadow under it, then each falling piece as one solid shape. */
+internal fun DrawScope.drawSnowLedge(ledge: SnowLedge) {
+    val snow = ledge.snowPath()
+    drawPath(snow, Color(0xFF6F8399), alpha = 0.45f)
+    translate(top = -1f * density) { drawPath(snow, snowWhite) }
+    for (f in ledge.falling) {
+        val p = Path()
+        f.blobs(p)
+        drawPath(p, snowWhite, alpha = f.alpha)
+    }
+}
+
+/**
+ * Snow lying on the top edge of [shape] while [on] ([SnowLedge]): it builds up from landing flakes and falls off where it
+ * grows too deep or reaches a rounded end. Drawn over the content and above the edge, so it goes before any clip in the
+ * chain; [seed] keeps two bars different. Moves on ten times a second, and every frame only while snow is falling;
+ * only the drawing repeats, nothing recomposes. Still with Reduce motion on; stopped while the app is in the background.
+ */
+@Composable
+internal fun Modifier.snowCap(on: Boolean, shape: Shape, seed: Int): Modifier {
+    if (!on) return this
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val still = io.max.paperplay.ui.theme.LocalReduceMotion.current
+    val running = !still && io.max.paperplay.ui.rememberAppForeground()
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val ledge = remember(size, shape, density, seed) {
+        if (size.width == 0) return@remember null
+        val radius = when (val o = shape.createOutline(size.toSize(), layoutDirection, density)) {
+            is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
+            else -> 0f
+        }
+        // Starts with half a minute of snow already lying, none of it falling.
+        SnowLedge(size.width.toFloat(), radius, density.density, seed).apply { repeat(300) { advance(0.1f) }; falling.clear() }
+    }
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ledge, running) {
+        if (ledge == null || !running) return@LaunchedEffect
+        var last = kotlin.time.TimeSource.Monotonic.markNow()
+        while (currentCoroutineContext().isActive) {
+            if (ledge.falling.isEmpty()) delay(100) else androidx.compose.runtime.withFrameNanos { }
+            val now = kotlin.time.TimeSource.Monotonic.markNow()
+            ledge.advance(((now - last).inWholeMilliseconds / 1000f).coerceAtMost(0.1f))
+            last = now
+            frame++
+        }
+    }
+    return onSizeChanged { size = it }.drawWithContent {
+        drawContent()
+        // Reading the frame count here redraws on each step without recomposing.
+        if (frame >= 0 && ledge != null) drawSnowLedge(ledge)
+    }
+}
+
+/** Top of a rounded top edge [radius] wide at [x] across [width]: 0 on the flat part, falling to [radius] at the sides. */
+internal fun edgeY(x: Float, width: Float, radius: Float): Float {
+    val r = radius.coerceAtMost(width / 2)
+    val d = when {
+        x < r -> r - x
+        x > width - r -> x - (width - r)
+        else -> return 0f
+    }
+    return r - sqrt((r * r - d * d).coerceAtLeast(0f))
+}
+
+/** 1 on a flat edge, falling to 0 where the rounded end is steeper than about 40 degrees. */
+private fun flatness(x: Float, width: Float, radius: Float): Float {
+    val slope = abs(edgeY((x + 0.5f).coerceAtMost(width), width, radius) - edgeY((x - 0.5f).coerceAtLeast(0f), width, radius))
+    return (1f - slope / 0.85f).coerceIn(0f, 1f)
+}
