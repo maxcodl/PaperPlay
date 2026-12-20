@@ -13,3 +13,19 @@ internal fun monthOf(epochMs: Long): Int {
     val mp = (5 * doy + 2) / 153
     return (if (mp < 10) mp + 3 else mp - 9).toInt()
 }
+
+/** The greeting for a local time: Merry Christmas on 24-26 Dec and Happy New Year on 31 Dec and 1 Jan while [festive], else by hour. */
+internal fun greetingFor(month: Int, day: Int, hour: Int, festive: Boolean): String = when {
+    festive && month == 12 && day in 24..26 -> "Merry Christmas"
+    festive && (month == 12 && day == 31 || month == 1 && day == 1) -> "Happy New Year"
+    hour < 12 -> "Good morning"
+    hour < 18 -> "Good afternoon"
+    else -> "Good evening"
+}
+
+/** The greeting for now, festive while the Christmas theme is on. */
+@androidx.compose.runtime.Composable
+internal fun currentGreeting(): String {
+    val m = io.max.paperplay.ui.nowMoment()
+    return greetingFor(m.month, m.day, m.hour, LocalUiPrefs.current?.christmasOn == true)
+}

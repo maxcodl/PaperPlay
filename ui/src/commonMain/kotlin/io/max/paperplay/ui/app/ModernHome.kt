@@ -347,8 +347,7 @@ private fun ModernHomeHeader(
     onProfile: (() -> Unit)?,
 ) {
     val tokens = LocalModernTokens.current
-    val h = io.max.paperplay.ui.currentHour()
-    val greeting = if (h < 12) "Good morning" else if (h < 18) "Good afternoon" else "Good evening"
+    val greeting = currentGreeting()
     val who = name.trim()
     val displayTitle = if (who.isEmpty()) greeting else "$greeting, $who"
 

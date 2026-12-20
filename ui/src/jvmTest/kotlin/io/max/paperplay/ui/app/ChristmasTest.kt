@@ -94,4 +94,16 @@ class ChristmasTest {
         prefs.putChristmas(true)
         assertTrue(UiPrefs({ store[it] }, { _, _ -> }).christmasOn)
     }
+
+    @Test
+    fun holidayGreetingsOnlyOnTheirDaysAndWhileOn() {
+        assertEquals("Good evening", greetingFor(12, 23, 20, festive = true))
+        for (d in 24..26) assertEquals("Merry Christmas", greetingFor(12, d, 9, festive = true))
+        assertEquals("Good morning", greetingFor(12, 27, 9, festive = true))
+        assertEquals("Happy New Year", greetingFor(12, 31, 15, festive = true))
+        assertEquals("Happy New Year", greetingFor(1, 1, 0, festive = true))
+        assertEquals("Good morning", greetingFor(1, 2, 0, festive = true))
+        assertEquals("Good afternoon", greetingFor(12, 25, 15, festive = false))
+        assertEquals("Good afternoon", greetingFor(1, 1, 15, festive = false))
+    }
 }

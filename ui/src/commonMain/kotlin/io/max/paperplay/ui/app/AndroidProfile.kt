@@ -96,7 +96,6 @@ import io.max.paperplay.ui.StaticLogo
 import io.max.paperplay.ui.components.AppIcon
 import io.max.paperplay.ui.components.LocalInsideModernSurface
 import io.max.paperplay.ui.components.modernSurfaceStatic
-import io.max.paperplay.ui.currentHour
 import io.max.paperplay.ui.theme.LocalModernTokens
 import io.max.paperplay.ui.theme.LocalReduceMotion
 import io.max.paperplay.ui.theme.Motion
@@ -454,8 +453,7 @@ private fun ProfileIdentityCard(
     val tokens = LocalModernTokens.current
     val modern = tokens.enabled
     val scheme = MaterialTheme.colorScheme
-    val h = currentHour()
-    val greeting = if (h < 12) "Good morning" else if (h < 18) "Good afternoon" else "Good evening"
+    val greeting = currentGreeting()
     val displayName = prefs.profileName.trim().ifEmpty { "Listener" }
     val press = remember { MutableInteractionSource() }
 

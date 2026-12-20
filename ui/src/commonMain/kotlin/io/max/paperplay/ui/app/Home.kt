@@ -360,8 +360,7 @@ private val homeMessages = listOf(
 /** Greeting with the user's name and one message that stays fixed while the screen is open. */
 @Composable
 private fun HomeHeader(name: String, message: String) {
-    val h = io.max.paperplay.ui.currentHour()
-    val greeting = if (h < 12) "Good morning" else if (h < 18) "Good afternoon" else "Good evening"
+    val greeting = currentGreeting()
     val who = name.trim()
     Column(Modifier.barSurface().padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 16.dp)) {
         Text(if (who.isEmpty()) greeting else "$greeting, $who", style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
