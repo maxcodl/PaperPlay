@@ -212,6 +212,8 @@ class PlaybackControllerTest {
         try {
             controller.setQueue(mine, startIndex = 2)
             await { engine.mutableCurrentIndex.value == 2 && controller.nowPlayingStatic.value.song?.unique_id == "u3" }
+            // The engine writes the index before the start position: let the queue change finish, or it resets the place set below.
+            controller.awaitIdleForTest()
             engine.mutablePositionMs.value = 61_000L
             controller.pause()
             await { engine.mutableState.value == PlayerState.Paused }
@@ -362,6 +364,8 @@ class PlaybackControllerTest {
         try {
             controller.setQueue(songs, startIndex = 1)
             await { engine.mutableCurrentIndex.value == 1 && controller.nowPlayingStatic.value.song?.unique_id == "u2" }
+            // The engine writes the index before the state: let the queue change finish, or its Playing overwrites the Error below.
+            controller.awaitIdleForTest()
             engine.mutableState.value = PlayerState.Error
             await { engine.lastQueue.map { it.uri } == listOf("tg-u1", "tg-u3", "tg-u4") && controller.nowPlayingStatic.value.song?.unique_id == "u3" }
             // Paused by hand: the deleted song leaves, the next one does not start.
