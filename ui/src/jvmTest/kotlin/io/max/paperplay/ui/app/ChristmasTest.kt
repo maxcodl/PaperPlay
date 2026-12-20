@@ -106,4 +106,18 @@ class ChristmasTest {
         assertEquals("Good afternoon", greetingFor(12, 25, 15, festive = false))
         assertEquals("Good afternoon", greetingFor(1, 1, 15, festive = false))
     }
+
+    @Test
+    fun christmasSchemeIsRedWithPineGreen() {
+        for (dark in listOf(true, false)) {
+            val plain = io.max.paperplay.ui.theme.schemeFromSeed(CHRISTMAS_RED, dark)
+            val festive = io.max.paperplay.ui.theme.schemeFromSeed(CHRISTMAS_RED, dark, CHRISTMAS_GREEN)
+            assertEquals(plain.primary, festive.primary)
+            assertEquals(plain.surface, festive.surface)
+            for (c in listOf(festive.secondary, festive.secondaryContainer, festive.tertiary, festive.tertiaryContainer)) {
+                val (h, s) = io.max.paperplay.ui.theme.hueSat(c.toArgbInt())
+                assertTrue(h in 100f..150f && s > 0.25f, "dark=$dark hue $h sat $s")
+            }
+        }
+    }
 }

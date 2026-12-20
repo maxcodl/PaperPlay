@@ -216,7 +216,7 @@ private fun Main(env: AppEnv, firstRun: Boolean, onTourDone: () -> Unit, onResto
     }
     val reduceMotion = prefs.reduceMotion || rememberSystemReduceMotion()
     val effectiveUiStyle = io.max.paperplay.ui.app.resolveEffectiveUiStyle(prefs)
-    PaperPlayTheme(dark = dark, seed = seed, dynamic = !christmas && prefs.accent == "dynamic", amoled = prefs.amoled, uiStyle = effectiveUiStyle, solidOverlays = prefs.look(io.max.paperplay.ui.app.LookGroup.Overlays) != io.max.paperplay.ui.app.Look.Glass) {
+    PaperPlayTheme(dark = dark, seed = seed, dynamic = !christmas && prefs.accent == "dynamic", amoled = prefs.amoled, uiStyle = effectiveUiStyle, solidOverlays = prefs.look(io.max.paperplay.ui.app.LookGroup.Overlays) != io.max.paperplay.ui.app.Look.Glass, second = if (christmas) io.max.paperplay.ui.app.CHRISTMAS_GREEN else null) {
         androidx.compose.runtime.CompositionLocalProvider(
             io.max.paperplay.ui.app.LocalUiPrefs provides prefs,
             io.max.paperplay.ui.theme.LocalReduceMotion provides reduceMotion,

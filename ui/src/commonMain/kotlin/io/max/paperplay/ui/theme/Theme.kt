@@ -43,10 +43,11 @@ fun PaperPlayTheme(
     amoled: Boolean = true,
     uiStyle: io.max.paperplay.ui.app.UiStyle = io.max.paperplay.ui.app.UiStyle.Default,
     solidOverlays: Boolean = false,
+    second: Int? = null,
     content: @Composable () -> Unit,
 ) {
     val platform = if (seed == null && dynamic) platformDynamicScheme(dark) else null
-    val seeded = remember(seed, dark) { schemeFromSeed(seed ?: FallbackSeed, dark) }
+    val seeded = remember(seed, dark, second) { schemeFromSeed(seed ?: FallbackSeed, dark, second) }
     val scheme = remember(platform, seeded, dark, amoled) {
         val base = platform ?: seeded
         if (dark && amoled) base.amoled() else base
@@ -161,21 +162,28 @@ fun ColorScheme.amoled(): ColorScheme = copy(
     surfaceBright = Color(0xFF343434),
 )
 
-/** Material 3 scheme built from one ARGB accent by hue, with tones following the M3 light and dark roles. */
-fun schemeFromSeed(seed: Int, dark: Boolean): ColorScheme {
+/**
+ * Material 3 scheme built from one ARGB accent by hue, with tones following the M3 light and dark roles.
+ * Secondary and tertiary sit next to the accent's hue, or take [second]'s hue at full strength when given.
+ */
+fun schemeFromSeed(seed: Int, dark: Boolean, second: Int? = null): ColorScheme {
     val (h, sRaw) = hueSat(seed)
     val s = if (sRaw < 0.08f) 0f else sRaw.coerceIn(0.35f, 0.9f)
+    val hs = second?.let { hueSat(it) }
     fun c(hue: Float, sat: Float, l: Float) = hsl(hue, sat, l)
-    val h2 = (h + 30f) % 360f
-    val h3 = (h + 60f) % 360f
+    val h2 = hs?.first ?: ((h + 30f) % 360f)
+    val h3 = hs?.first ?: ((h + 60f) % 360f)
+    // Saturations below are written as multiples of the accent's; a second colour keeps its own strength.
+    val s2 = if (hs != null) hs.second.coerceIn(0.35f, 0.75f) / 0.35f else s
+    val s3 = if (hs != null) hs.second.coerceIn(0.35f, 0.75f) / 0.5f else s
     val n = if (s == 0f) 0f else 0.12f
     return if (dark) darkColorScheme(
         primary = c(h, s, 0.78f), onPrimary = c(h, s, 0.20f),
         primaryContainer = c(h, s, 0.30f), onPrimaryContainer = c(h, s, 0.90f),
-        secondary = c(h2, s * 0.35f, 0.76f), onSecondary = c(h2, s * 0.35f, 0.20f),
-        secondaryContainer = c(h2, s * 0.30f, 0.28f), onSecondaryContainer = c(h2, s * 0.35f, 0.90f),
-        tertiary = c(h3, s * 0.5f, 0.78f), onTertiary = c(h3, s * 0.5f, 0.20f),
-        tertiaryContainer = c(h3, s * 0.45f, 0.30f), onTertiaryContainer = c(h3, s * 0.5f, 0.90f),
+        secondary = c(h2, s2 * 0.35f, 0.76f), onSecondary = c(h2, s2 * 0.35f, 0.20f),
+        secondaryContainer = c(h2, s2 * 0.30f, 0.28f), onSecondaryContainer = c(h2, s2 * 0.35f, 0.90f),
+        tertiary = c(h3, s3 * 0.5f, 0.78f), onTertiary = c(h3, s3 * 0.5f, 0.20f),
+        tertiaryContainer = c(h3, s3 * 0.45f, 0.30f), onTertiaryContainer = c(h3, s3 * 0.5f, 0.90f),
         background = c(h, n, 0.08f), onBackground = c(h, n, 0.90f),
         surface = c(h, n, 0.08f), onSurface = c(h, n, 0.90f),
         surfaceVariant = c(h, n * 1.5f, 0.26f), onSurfaceVariant = c(h, n * 1.5f, 0.80f),
@@ -186,10 +194,10 @@ fun schemeFromSeed(seed: Int, dark: Boolean): ColorScheme {
     ) else lightColorScheme(
         primary = c(h, s, 0.40f), onPrimary = Color.White,
         primaryContainer = c(h, s, 0.90f), onPrimaryContainer = c(h, s, 0.12f),
-        secondary = c(h2, s * 0.35f, 0.40f), onSecondary = Color.White,
-        secondaryContainer = c(h2, s * 0.40f, 0.90f), onSecondaryContainer = c(h2, s * 0.35f, 0.12f),
-        tertiary = c(h3, s * 0.5f, 0.40f), onTertiary = Color.White,
-        tertiaryContainer = c(h3, s * 0.55f, 0.90f), onTertiaryContainer = c(h3, s * 0.5f, 0.12f),
+        secondary = c(h2, s2 * 0.35f, 0.40f), onSecondary = Color.White,
+        secondaryContainer = c(h2, s2 * 0.40f, 0.90f), onSecondaryContainer = c(h2, s2 * 0.35f, 0.12f),
+        tertiary = c(h3, s3 * 0.5f, 0.40f), onTertiary = Color.White,
+        tertiaryContainer = c(h3, s3 * 0.55f, 0.90f), onTertiaryContainer = c(h3, s3 * 0.5f, 0.12f),
         background = c(h, n, 0.98f), onBackground = c(h, n, 0.10f),
         surface = c(h, n, 0.98f), onSurface = c(h, n, 0.10f),
         surfaceVariant = c(h, n * 1.5f, 0.90f), onSurfaceVariant = c(h, n * 1.5f, 0.30f),
