@@ -19,24 +19,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import io.max.paperplay.ui.res.Res
-import io.max.paperplay.ui.res.snow_flake_01
-import io.max.paperplay.ui.res.snow_flake_02
-import io.max.paperplay.ui.res.snow_flake_03
-import io.max.paperplay.ui.res.snow_flake_04
-import io.max.paperplay.ui.res.snow_flake_05
-import io.max.paperplay.ui.res.snow_flake_06
-import io.max.paperplay.ui.res.snow_flake_07
-import io.max.paperplay.ui.res.snow_flake_08
-import io.max.paperplay.ui.res.snow_flake_09
-import io.max.paperplay.ui.res.snow_flake_10
-import io.max.paperplay.ui.res.snow_flake_11
-import io.max.paperplay.ui.res.snow_flake_12
-import io.max.paperplay.ui.res.snow_flake_13
-import io.max.paperplay.ui.res.snow_flake_14
-import io.max.paperplay.ui.res.snow_flake_15
-import io.max.paperplay.ui.res.snow_flake_16
-import io.max.paperplay.ui.res.snow_flake_17
-import io.max.paperplay.ui.res.snow_flake_18
+import io.max.paperplay.ui.res.snow_simple_plain
+import io.max.paperplay.ui.res.snow_simple_v_tips
+import io.max.paperplay.ui.res.snow_simple_two_v
+import io.max.paperplay.ui.res.snow_simple_ring
+import io.max.paperplay.ui.res.snow_simple_crossbar
+import io.max.paperplay.ui.res.snow_simple_dots
+import io.max.paperplay.ui.res.snow_simple_star8
+import io.max.paperplay.ui.res.snow_simple_fern
 import io.max.paperplay.ui.res.snow_sparkle_1
 import io.max.paperplay.ui.res.snow_sparkle_2
 import org.jetbrains.compose.resources.vectorResource
@@ -44,20 +34,23 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
- * The shapes in composeResources/drawable/snow_*.xml were cut out of stock vector sheets the owner chose: rawpixel ltd. snowflake sets 62697
- * (flakes 01..16 and both sparkles; its 9-flake companion set 64331 holds only the same designs) and a two-flake set (flakes 17, 18).
- * Each is centred in a 100 x 100 box and filled white, so any colour can tint it.
+ * Simple six-armed flakes drawn for the app (composeResources/drawable/snow_simple_*.xml, lines with round ends on a 100 x 100 grid), and two
+ * sparkles cut from a rawpixel ltd. stock sheet (62697) the owner chose. All white, so any colour can tint them.
  */
 private val flakeShapes = listOf(
-    Res.drawable.snow_flake_01, Res.drawable.snow_flake_02, Res.drawable.snow_flake_03, Res.drawable.snow_flake_04, Res.drawable.snow_flake_05,
-    Res.drawable.snow_flake_06, Res.drawable.snow_flake_07, Res.drawable.snow_flake_08, Res.drawable.snow_flake_09, Res.drawable.snow_flake_10,
-    Res.drawable.snow_flake_11, Res.drawable.snow_flake_12, Res.drawable.snow_flake_13, Res.drawable.snow_flake_14, Res.drawable.snow_flake_15,
-    Res.drawable.snow_flake_16, Res.drawable.snow_flake_17, Res.drawable.snow_flake_18,
+    Res.drawable.snow_simple_plain,
+    Res.drawable.snow_simple_v_tips,
+    Res.drawable.snow_simple_two_v,
+    Res.drawable.snow_simple_ring,
+    Res.drawable.snow_simple_crossbar,
+    Res.drawable.snow_simple_dots,
+    Res.drawable.snow_simple_star8,
+    Res.drawable.snow_simple_fern,
 )
 private val sparkleShapes = listOf(Res.drawable.snow_sparkle_1, Res.drawable.snow_sparkle_2)
 
-/** Pixel size every shape is drawn at once; a near flake is at most 36 dp, about 108 px on a phone, so 128 never scales up much. */
-private const val SPRITE_PX = 128
+/** Pixel size every shape is drawn at once; a near flake is at most 20 dp, about 60 px on a phone, so 64 never scales up. */
+private const val SPRITE_PX = 64
 
 /** Every flake and sparkle drawn once into a bitmap, so falling snow copies small images each frame instead of filling detailed paths. */
 internal class SnowSprites(val flakes: List<ImageBitmap>, val sparkles: List<ImageBitmap>)
@@ -81,7 +74,7 @@ private fun Painter.toSprite(density: Density): ImageBitmap {
 internal fun depthOrder(seeds: FloatArray): IntArray = (0 until seeds.size / 4).sortedBy { seeds[it * 4 + 2] }.toIntArray()
 
 /**
- * Falling snowflakes with depth. Each flake's depth (seed 2: 0 far, 1 near) sets its size (6 to 36 dp, most of them small), opacity
+ * Falling snowflakes with depth. Each flake's depth (seed 2: 0 far, 1 near) sets its size (4 to 20 dp, most of them small), opacity
  * (0.3 to 0.95), fall speed and sway, so far flakes look small, faint and slow and near ones large, clear and quicker. About two in five
  * flakes turn slowly, either way round; the rest keep a tilt. The farthest few are sparkles that twinkle. [t] is in seconds.
  */
@@ -93,7 +86,7 @@ internal fun DrawScope.drawSnowflakes(sprites: SnowSprites, s: FloatArray, order
         val z = s[b + 2]
         val phase = s[b + 3]
         val sparkle = z < 0.12f
-        val px = if (sparkle) (5f + 30f * z) * d else (6f + 30f * z * z) * d
+        val px = if (sparkle) (4f + 20f * z) * d else (4f + 16f * z * z) * d
         val speed = (12f + 50f * z) * d
         val span = h + 2f * px
         val y = (s[b + 1] * span + t * speed) % span - px
