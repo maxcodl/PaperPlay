@@ -101,7 +101,8 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
     val lib by backend.library.collectAsState()
     val favorites by backend.favorites.collectAsState()
     val recents by backend.recents.collectAsState()
-    val home by backend.home.collectAsState()
+    val plannedHome by backend.home.collectAsState()
+    val home = withChristmasMix(plannedHome, lib, prefs.christmasOn)
     val homeWarm by backend.homeWarm.collectAsState()
     val pb by backend.playbackMeta.collectAsState()
     // Position and scan text change every tick: keep them as State and read them only in draw lambdas and small leaf composables.

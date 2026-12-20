@@ -254,7 +254,7 @@ internal fun ModernHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(home.mixes, key = { it.id }, contentType = { "mix_card" }) { mix ->
-                            ModernDailyMixCard(mix = mix) { onOpen(Detail.Mix(mix.name, mix.id, mix.songs, mix.subtitle, mix.slotLabel)) }
+                            ModernDailyMixCard(mix = mix) { onOpen(mixDetail(mix)) }
                         }
                     }
                 }

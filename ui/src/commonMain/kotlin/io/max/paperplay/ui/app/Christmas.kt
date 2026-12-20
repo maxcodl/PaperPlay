@@ -1,5 +1,6 @@
 package io.max.paperplay.ui.app
 
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -77,3 +78,43 @@ internal fun snowCapPath(width: Float, base: Float, lump: Float, minWidth: Float
     p.close()
     return p
 }
+
+/** Id of the Christmas card that leads the mixes on Home while the theme is on. */
+internal const val CHRISTMAS_MIX_ID = "christmas_songs"
+
+private val christmasWords = Regex(
+    "\\b(christmas|xmas|x-mas|noel|noël|jingle|santa|claus|mistletoe|sleigh|reindeer|rudolph|snowman|frosty|silent night|holy night|" +
+        "winter wonderland|let it snow|feliz navidad|navidad|weihnacht\\w*|joy to the world|deck the hall\\w*|little drummer boy|" +
+        "hark the herald|o come all ye faithful|o tannenbaum|white christmas|carol of the bells|nutcracker)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+/** True when a song's title, album or genre names Christmas. */
+internal fun isChristmasSong(title: String, album: String, genre: String?): Boolean =
+    christmasWords.containsMatchIn(title) || christmasWords.containsMatchIn(album) ||
+        genre?.contains("christmas", ignoreCase = true) == true || genre?.contains("holiday", ignoreCase = true) == true
+
+/** The library's Christmas songs as a card, most played first; null when fewer than three are found. */
+internal fun christmasMix(songs: List<io.max.paperplay.ui.state.SongUi>): io.max.paperplay.ui.state.CollectionUi? {
+    val found = songs.filter { isChristmasSong(it.title, it.album, it.genre) }
+        .sortedWith(compareByDescending<io.max.paperplay.ui.state.SongUi> { it.plays }.thenBy { it.title.lowercase() })
+    if (found.size < 3) return null
+    val covers = found.mapNotNull { it.coverUri }.distinct().take(4)
+    return io.max.paperplay.ui.state.CollectionUi(
+        CHRISTMAS_MIX_ID, "Christmas", "${found.size} songs", covers.firstOrNull(), found, covers, slotLabel = "Christmas",
+    )
+}
+
+/** [home] with the Christmas card first among the mixes while [on]; the songs are picked on a background thread. */
+@androidx.compose.runtime.Composable
+internal fun withChristmasMix(home: io.max.paperplay.ui.state.HomeUi, lib: io.max.paperplay.ui.state.LibraryUi, on: Boolean): io.max.paperplay.ui.state.HomeUi {
+    val songs = (lib.songs as? io.max.paperplay.ui.state.Load.Ready)?.value
+    val mix by androidx.compose.runtime.produceState<io.max.paperplay.ui.state.CollectionUi?>(null, songs, on) {
+        value = if (on && songs != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { christmasMix(songs) } else null
+    }
+    return androidx.compose.runtime.remember(home, mix) { mix?.let { home.copy(mixes = listOf(it) + home.mixes) } ?: home }
+}
+
+/** What a mix card opens: the Christmas card is a plain list, the daily mixes can mark songs as not fitting. */
+internal fun mixDetail(m: io.max.paperplay.ui.state.CollectionUi): Detail =
+    if (m.id == CHRISTMAS_MIX_ID) Detail.Songs(m.name, m.songs) else Detail.Mix(m.name, m.id, m.songs, m.subtitle, m.slotLabel)

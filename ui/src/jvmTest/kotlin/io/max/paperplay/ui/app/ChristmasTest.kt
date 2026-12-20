@@ -161,4 +161,25 @@ class ChristmasTest {
         val on = white(bars(true))
         assertTrue(on > off + 1000, "white pixels: on $on, off $off")
     }
+
+    @Test
+    fun christmasSongsFoundByTitleAlbumOrGenre() {
+        assertTrue(isChristmasSong("Last Christmas", "Music from the Edge of Heaven", null))
+        assertTrue(isChristmasSong("Jingle Bell Rock", "", null))
+        assertTrue(isChristmasSong("Snow", "A Very Special Xmas", null))
+        assertTrue(isChristmasSong("Song", "Album", "Holiday"))
+        assertTrue(isChristmasSong("Stille Nacht", "Weihnachtslieder", null))
+        assertFalse(isChristmasSong("Oye Como Va", "Abraxas", "Rock"))
+        assertFalse(isChristmasSong("Santana Medley", "Supernatural", null))
+        assertFalse(isChristmasSong("Wonderwall", "Morning Glory", "Britpop"))
+    }
+
+    @Test
+    fun christmasMixNeedsThreeSongsMostPlayedFirst() {
+        fun song(id: String, title: String, plays: Int) = io.max.paperplay.ui.state.SongUi(id = id, title = title, artist = "A", plays = plays)
+        assertEquals(null, christmasMix(listOf(song("1", "Last Christmas", 1), song("2", "Santa Baby", 2), song("3", "Yellow", 9))))
+        val mix = christmasMix(listOf(song("1", "Last Christmas", 1), song("2", "Santa Baby", 5), song("3", "Yellow", 9), song("4", "Feliz Navidad", 3)))!!
+        assertEquals(listOf("2", "4", "1"), mix.songs.map { it.id })
+        assertTrue(mixDetail(mix) is Detail.Songs)
+    }
 }

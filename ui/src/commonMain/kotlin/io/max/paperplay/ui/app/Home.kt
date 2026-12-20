@@ -221,7 +221,7 @@ fun HomeScreen(
                     }
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    items(home.mixes.size, key = { home.mixes[it].id }) { i -> val m = home.mixes[i]; MixCard(m, Modifier.snapIn(i, 200)) { onOpen(Detail.Mix(m.name, m.id, m.songs, m.subtitle, m.slotLabel)) } }
+                    items(home.mixes.size, key = { home.mixes[it].id }) { i -> val m = home.mixes[i]; MixCard(m, Modifier.snapIn(i, 200)) { onOpen(mixDetail(m)) } }
                 }
             }
         } else if (ready && songs.isNotEmpty()) item {
