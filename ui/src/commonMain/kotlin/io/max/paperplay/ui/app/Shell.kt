@@ -440,9 +440,16 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
         var phoneHeightPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var phoneWidthPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         Box(Modifier.fillMaxSize().onSizeChanged { phoneHeightPx = it.height.toFloat(); phoneWidthPx = it.width.toFloat() }) {
+            // The second copy of the background (for the glass bar to blur) joins after the page has animated in: drawing two blurred
+            // backgrounds in the first frames was a large part of their cost.
+            var navBackground by remember { mutableStateOf(false) }
+            LaunchedEffect(homeWarm) { if (homeWarm) { kotlinx.coroutines.delay(2_500); navBackground = true } }
+            // The copy covers the page background, so the Christmas snow is drawn in the copy alone: snow under it was never seen, yet it
+            // repainted the layer the glass cards blur on every frame.
+            val navCopy = isPhone && contentGlass && navBackground
             // The page background alone is the layer glass cards and bars blur (content on it would recurse).
             Box(Modifier.fillMaxSize().drawWithContent { if (!playerController.isCovered) drawContent() }.then(if (anyGlass) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-                AppBackground(prefs, pb.current?.coverUri, base, playing = pb.playing && !playerController.isCovered, visible = !playerController.isCovered)
+                AppBackground(prefs, pb.current?.coverUri, base, playing = pb.playing && !playerController.isCovered, visible = !playerController.isCovered, snow = prefs.christmasOn && !navCopy)
             }
             if (isPhone) {
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -483,11 +490,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                         }
                         .semantics { if (playerController.isCovered) hideFromAccessibility() },
                 ) {
-                // The second copy of the background (for the glass bar to blur) joins after the page has animated in: drawing two blurred
-                // backgrounds in the first frames was a large part of their cost.
-                var navBackground by remember { mutableStateOf(false) }
-                LaunchedEffect(homeWarm) { if (homeWarm) { kotlinx.coroutines.delay(2_500); navBackground = true } }
-                if (contentGlass && navBackground) AppBackground(prefs, pb.current?.coverUri, base, playing = false, visible = !playerController.isCovered)
+                if (navCopy) AppBackground(prefs, pb.current?.coverUri, base, playing = false, visible = !playerController.isCovered, snow = prefs.christmasOn)
                 Box(Modifier.fillMaxSize().padding(top = top, start = sideStart + railWidth, end = sideEnd)) {
                     // Each page is drawn from its own key, so the page that is leaving keeps showing what it showed.
                     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
