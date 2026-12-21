@@ -113,7 +113,10 @@ fun NavBar(
     modifier: Modifier = Modifier,
     taskRunning: Boolean = false,
     coverUri: String? = null,
+    /** False while the mini player above catches the falling snow. */
+    snowFalls: Boolean = true,
 ) {
+    val snowFallDp = if (snowFalls) FLAKE_FROM_DP else 0f
     val tokens = io.max.paperplay.ui.theme.LocalModernTokens.current
     val layout = prefs.navLayout
     val labels = layout == NavLayout.Labels || layout == NavLayout.Dock
@@ -143,7 +146,7 @@ fun NavBar(
         }
         // The bar blurs the page content behind it (the layer Shell records when the bar is Glass), not only the page background.
         androidx.compose.runtime.CompositionLocalProvider(io.max.paperplay.ui.LocalGlassBackdrop provides backdrop) {
-        Box(barMod.snowCap(prefs.christmasOn, barShape, seed = 2).modernSurface(ModernSurfaceTier.Chrome, barShape, LookGroup.Nav, gradientBrush = dockBrush, blurOverride = prefs.glassBlur.dp)) {
+        Box(barMod.snowCap(prefs.christmasOn, barShape, seed = 2, fallDp = snowFallDp).modernSurface(ModernSurfaceTier.Chrome, barShape, LookGroup.Nav, gradientBrush = dockBrush, blurOverride = prefs.glassBlur.dp)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalInsideModernSurface provides true) {
                 Box(Modifier.fillMaxWidth().then(if (docked) Modifier.padding(bottom = inset) else Modifier)) { items() }
             }
@@ -151,7 +154,7 @@ fun NavBar(
         }
         return
     }
-    val capped = modifier.snowCap(prefs.christmasOn, if (docked) RectangleShape else RoundedCornerShape(corner), seed = 2)
+    val capped = modifier.snowCap(prefs.christmasOn, if (docked) RectangleShape else RoundedCornerShape(corner), seed = 2, fallDp = snowFallDp)
     val bar = capped.fillMaxWidth().height(height)
     when {
         docked && glass -> GlassSurface(backdrop, capped.fillMaxWidth().height(height + inset), cornerRadius = 0.dp, blur = prefs.glassBlur.dp, tintAlpha = prefs.glassTint) {

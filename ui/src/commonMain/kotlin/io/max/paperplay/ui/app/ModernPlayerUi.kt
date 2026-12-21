@@ -629,7 +629,8 @@ private fun ModernPhoneBody(
                         onClick = backend::togglePlay,
                         description = if (state.playing) "Pause" else "Play",
                         shape = appShape(playShapeRadius, CornerArea.Cards),
-                        modifier = Modifier.size(width = 104.dp, height = 72.dp),
+                        // The rounder of its two shapes: snow must not start over when the button changes between play and pause.
+                        modifier = Modifier.size(width = 104.dp, height = 72.dp).playerSnowCap(appShape(32.dp, CornerArea.Cards), seed = 7, fallDp = 180f),
                         primary = true,
                     ) {
                         AppIcon(
@@ -828,6 +829,7 @@ private fun ModernArtwork(
                 .size(size)
                 .registerFullCoverBounds(coverBounds)
                 .graphicsLayer { alpha = if (controller.isCoverFlightActive(coverBounds)) 0f else 1f }
+                .playerSnowCap(coverShape, seed = 6)
                 .clip(coverShape),
         ) {
             Crossfade(

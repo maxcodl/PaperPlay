@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +41,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.max.paperplay.ui.app.Band
+import io.max.paperplay.ui.app.drawBand
 import io.max.paperplay.ui.PreviewFrame
 import io.max.paperplay.ui.rememberAppForeground
 import io.max.paperplay.ui.theme.LocalReduceMotion
@@ -295,8 +296,8 @@ fun AuroraSeek(
         }
     }
 
-    // Pre-allocate reusable Paths outside the draw block so 60/120 Hz frames allocate nothing.
-    val ribbonPaths = remember { List(auroraRibbons.size) { Path() } }
+    // Pre-allocate the reusable shape outside the draw block so 60/120 Hz frames allocate nothing.
+    val ribbon = remember { Band() }
 
     val totalHeight: Dp = if (compact) 40.dp else 52.dp
     val lineCenterY: Dp = if (compact) 24.dp else 30.dp
@@ -454,9 +455,8 @@ fun AuroraSeek(
 
                     for (i in auroraRibbons.indices) {
                         val spec = auroraRibbons[i]
-                        val path = ribbonPaths[i]
-                        path.reset()
-                        path.moveTo(startX, baseY)
+                        ribbon.clear()
+                        ribbon.add(startX, baseY, baseY)
 
                         if (musicReactive) {
                             // Three waves, each one part of the sound drawn as it is now: the part's bands laid low to high across the
@@ -490,14 +490,13 @@ fun AuroraSeek(
                                     rest *= 1f - (crestH[j] * exp(-d * d * 1.4f)).coerceIn(0f, 1f)
                                 }
                                 val rise = partH * auroraWaveEnvelope(u) * (1f - rest)
-                                path.lineTo(x, baseY - (if (rise.isFinite()) rise else 0f))
+                                ribbon.add(x, baseY - (if (rise.isFinite()) rise else 0f), baseY)
                             }
-                            path.lineTo(waveEndX, baseY)
-                            path.close()
+                            ribbon.add(waveEndX, baseY, baseY)
                             // Same soft white with a light cover tint as the still ribbons (owner's choice over full cover colours).
                             val base = androidx.compose.ui.graphics.lerp(if (isLight) scheme.primary else Color.White, c0, ribbonTints[i])
                             val tone = base.copy(alpha = part.alpha)
-                            drawPath(path, Brush.horizontalGradient(0f to Color.Transparent, 0.08f to tone, 0.92f to tone, 1f to Color.Transparent, startX = startX, endX = waveEndX))
+                            drawBand(ribbon, tone, fade = 0.08f)
                             continue
                         }
 
@@ -528,10 +527,9 @@ fun AuroraSeek(
                             // Smooth soft union (1 - (1 - h1)(1 - h2)) stays strictly in 0..1 with zero flat-top clipping when crests overlap.
                             val combined = 1f - (1f - h1) * (1f - h2)
                             val y = baseY - ribbonMaxH * edgeEnv * combined
-                            path.lineTo(x, y)
+                            ribbon.add(x, y, baseY)
                         }
-                        path.lineTo(waveEndX, baseY)
-                        path.close()
+                        ribbon.add(waveEndX, baseY, baseY)
 
                         val tint = if (isLight) {
                             androidx.compose.ui.graphics.lerp(scheme.primary, c0, ribbonTints[i])
@@ -539,17 +537,7 @@ fun AuroraSeek(
                             androidx.compose.ui.graphics.lerp(Color.White, c0, ribbonTints[i])
                         }
                         val fillTone = tint.copy(alpha = if (spec.isFrontWhite) spec.baseAlpha else spec.topAlpha)
-                        drawPath(
-                            path = path,
-                            brush = Brush.horizontalGradient(
-                                0.00f to Color.Transparent,
-                                0.12f to fillTone,
-                                0.88f to fillTone,
-                                1.00f to Color.Transparent,
-                                startX = startX,
-                                endX = waveEndX,
-                            ),
-                        )
+                        drawBand(ribbon, fillTone, fade = 0.12f)
                     }
                 }
 

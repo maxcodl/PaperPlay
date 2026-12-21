@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -48,7 +47,7 @@ fun AnimatedBackdrop(
         ?: io.max.paperplay.ui.theme.rememberAmbientClock(active = active)
     clock.subscribe(active = active)
     val seeds = remember { particleSeeds() }
-    val path = remember { Path() }
+    val band = remember { Band() }
     val sprites = if (anim == BgAnim.Snow) rememberSnowSprites() else null
     val order = remember(seeds) { depthOrder(seeds) }
     val tint = remember(particle) { ColorFilter.tint(particle) }
@@ -60,7 +59,7 @@ fun AnimatedBackdrop(
             BgAnim.Snow -> drawSnowflakes(sprites!!, seeds, order, count(density, 30, 180), t, tint)
             BgAnim.Bubbles -> drawBubbles(seeds, t, particle, density)
             BgAnim.Aurora -> drawAurora(t, particle, density)
-            BgAnim.Waves -> drawWaves(path, t, particle, density)
+            BgAnim.Waves -> drawWaves(band, t, particle, density)
         }
     }
 }
@@ -77,7 +76,7 @@ fun SnowOverlay(modifier: Modifier = Modifier, visible: Boolean = true) {
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
         // Frame time, not time added up per layer: the page and the copy behind the glass bars show the same snow.
-        while (isActive) withFrameNanos { seconds = snowSeconds(it) }
+        while (isActive) seconds = snowSeconds(snowFrame())
     }
     val seeds = remember { particleSeeds() }
     val order = remember(seeds) { depthOrder(seeds) }
@@ -129,7 +128,7 @@ private fun DrawScope.drawAurora(t: Float, c: Color, density: Float) {
     }
 }
 
-private fun DrawScope.drawWaves(path: Path, t: Float, c: Color, density: Float) {
+private fun DrawScope.drawWaves(band: Band, t: Float, c: Color, density: Float) {
     val w = size.width; val h = size.height
     val layers = count(density, 2, 5).coerceIn(2, 5)
     val step = 16f * this.density
@@ -138,16 +137,13 @@ private fun DrawScope.drawWaves(path: Path, t: Float, c: Color, density: Float) 
         val amp = h * (0.03f + 0.01f * l)
         val freq = TAU / (w * (0.7f - 0.08f * l))
         val dir = if (l % 2 == 0) 1f else -1f
-        path.rewind()
-        path.moveTo(0f, h)
+        band.clear()
         var x = 0f
         while (x < w + step) {
-            path.lineTo(x, baseY + amp * sin(x * freq + t * 0.6f * dir + l))
+            band.add(x, baseY + amp * sin(x * freq + t * 0.6f * dir + l), h)
             x += step
         }
-        path.lineTo(w + step, h)
-        path.close()
-        drawPath(path, c.copy(alpha = 0.10f + 0.06f * l))
+        drawBand(band, c.copy(alpha = 0.10f + 0.06f * l))
     }
 }
 

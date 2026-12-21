@@ -14,8 +14,57 @@ class SnowLedgeTest {
         val l = ledge()
         l.advance(0.1f)
         val start = l.total()
-        repeat(200) { l.advance(0.1f) }
-        assertTrue(l.total() > start + 100f * d, "snow after 20 s: ${l.total()} from $start")
+        repeat(600) { l.advance(0.1f) }
+        assertTrue(l.total() > start + 100f * d, "snow after a minute: ${l.total()} from $start")
+    }
+
+    /** Snow grows only where and when a flake seen in front of the page lands. */
+    @Test
+    fun snowGrowsExactlyWhereAFlakeLands() {
+        val l = ledge()
+        var landed = 0
+        repeat(1200) {
+            val before = l.depth.copyOf()
+            val flying = l.flakes.toList()
+            l.advance(0.1f)
+            val gone = flying - l.flakes.toSet()
+            if (gone.isEmpty()) assertTrue(l.total() <= before.sum() + 0.01f * d, "snow from nowhere")
+            for (f in gone) {
+                landed++
+                val c = (f.x / l.step).toInt()
+                assertTrue(l.depth[c] > before[c], "no snow under the flake at column $c")
+            }
+        }
+        assertTrue(landed > 10, "$landed flakes landed in two minutes")
+    }
+
+    /** The mini player catches the flakes, so none pass its snow on the way to the bar below. */
+    @Test
+    fun snowUnderAnotherBarLiesStill() {
+        val l = ledge().apply { lieDown(); fallDp = 0f }
+        val before = l.depth.copyOf()
+        repeat(600) { l.advance(0.1f) }
+        assertTrue(l.flakes.isEmpty() && l.resting && before.contentEquals(l.depth))
+    }
+
+    @Test
+    fun onlyAFewFlakesFallAtOnce() {
+        for (width in listOf(380f * d, 1900f * d)) {
+            val l = SnowLedge(width, 0f, d, seed = 1)
+            var most = 0
+            repeat(3000) { l.advance(0.1f); most = maxOf(most, l.flakes.size) }
+            assertTrue(most in 1..14, "$most flakes at once on ${width / d} dp")
+        }
+    }
+
+    @Test
+    fun snowAlreadyLiesWhenTheEdgeIsFirstSeen() {
+        for (width in listOf(104f * d, 380f * d, 1300f * d)) {
+            val l = SnowLedge(width, 24f * d, d, seed = 1).apply { lieDown() }
+            val mean = l.depth.average() / d
+            println("lying on ${width / d} dp: mean $mean dp, deepest ${l.depth.max() / d}")
+            assertTrue(mean in 2.0..8.0 && l.falling.isEmpty(), "mean depth $mean dp")
+        }
     }
 
     @Test
@@ -45,7 +94,7 @@ class SnowLedgeTest {
 
     @Test
     fun deepSnowBreaksOffAndFallsAway() {
-        val l = ledge()
+        val l = ledge().apply { lieDown() }
         var broke = false
         var deepest = 0f
         repeat(3000) {
@@ -82,7 +131,7 @@ class SnowLedgeTest {
 
     @Test
     fun snowKeepsItsShapeWhenTheEdgeResizes() {
-        val ledge = SnowLedge(400f, 20f, 1f, 7).apply { repeat(300) { advance(0.1f) } }
+        val ledge = SnowLedge(400f, 20f, 1f, 7).apply { lieDown() }
         val wide = ledge.resized(600f, 20f, 7)
         val mid = ledge.depth[ledge.columns / 2]
         assertTrue(mid > 1f, "snow lay: $mid")

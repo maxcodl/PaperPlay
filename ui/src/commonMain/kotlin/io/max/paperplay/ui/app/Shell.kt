@@ -87,6 +87,7 @@ import io.max.paperplay.ui.isPhone
 import io.max.paperplay.ui.mouseBackButton
 import io.max.paperplay.ui.state.Load
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 internal val LocalOutputDevice = androidx.compose.runtime.staticCompositionLocalOf<io.max.paperplay.ui.OutputDevice?> { null }
@@ -250,6 +251,16 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
         var prev: io.max.paperplay.core.sync.TgSyncStatus? = null
         backend.telegramSync.status.collect { s -> syncNotice(prev, s)?.let { t -> scope.launch { snack.showSnackbar(t) } }; prev = s }
     }
+    // Goes away early when the DAC is unplugged. Not open-ended: that would hold back every other toast. Looked up again with the switch: the DAC manager starts after this.
+    if (isPhone) {
+        val bitPerfectOn by backend.bitPerfect.collectAsState()
+        LaunchedEffect(backend, bitPerfectOn) {
+            backend.dacReplugNeeded.collectLatest { needed ->
+                if (needed) snack.showSnackbar("Unplug the DAC and plug it back in to hear sound.",
+                    duration = androidx.compose.material3.SnackbarDuration.Long)
+            }
+        }
+    }
     val actions = remember(backend) {
         ListActions(
             play = backend::play,
@@ -406,6 +417,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
     }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(10_000); coversStarting = false }
     val ambientClock = io.max.paperplay.ui.theme.rememberAmbientClock(active = !playerController.isCovered)
+    val snowSeen = remember(playerController) { { !playerController.isCovered } }
     val showAppToast: (String, String?, (() -> Unit)?) -> Unit = remember(snack, scope) {
         { message, actionLabel, onAction ->
             scope.launch {
@@ -436,7 +448,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
             copyPreview = { backend.copyPreview(it) },
             openSearch = { id, q -> openChat(id, backend.chatIndex.chats.value.firstOrNull { it.id == id }?.title ?: "Indexed chat", q) },
         )
-    }, io.max.paperplay.ui.components.LocalSongSavedData provides backend::savedData, io.max.paperplay.ui.components.LocalSongSource provides backend::songSource, io.max.paperplay.ui.components.LocalOpenLog provides { playerController.close(); navigate { settings = true; settingsDeep = true; settingsStack.clear(); settingsStack.add("log") } }, LocalOpenDetail provides { d: Detail -> playerController.close(); navigate { detail = d; settings = false } }, LocalOutputDevice provides out, LocalOutputSwitch provides remember(backend) { OutputSwitch(backend.activeOutput, { id -> backend.switchOutput(id) { m -> scope.launch { snack.showSnackbar(m) } } }, { id -> backend.switchOutput(id, move = true) { m -> scope.launch { snack.showSnackbar(m) } } }) }, LocalPageTop provides pinnedBar, io.max.paperplay.ui.LocalGlassBackdrop provides (if (anyGlass) pageBackdrop else null)) {
+    }, LocalSnowSeen provides snowSeen, io.max.paperplay.ui.components.LocalSongSavedData provides backend::savedData, io.max.paperplay.ui.components.LocalSongSource provides backend::songSource, io.max.paperplay.ui.components.LocalOpenLog provides { playerController.close(); navigate { settings = true; settingsDeep = true; settingsStack.clear(); settingsStack.add("log") } }, LocalOpenDetail provides { d: Detail -> playerController.close(); navigate { detail = d; settings = false } }, LocalOutputDevice provides out, LocalOutputSwitch provides remember(backend) { OutputSwitch(backend.activeOutput, { id -> backend.switchOutput(id) { m -> scope.launch { snack.showSnackbar(m) } } }, { id -> backend.switchOutput(id, move = true) { m -> scope.launch { snack.showSnackbar(m) } } }) }, LocalPageTop provides pinnedBar, io.max.paperplay.ui.LocalGlassBackdrop provides (if (anyGlass) pageBackdrop else null)) {
         TagDialogHost(backend, tagDialogs) { m -> scope.launch { snack.showSnackbar(m) } }
         var phoneHeightPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var phoneWidthPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -669,6 +681,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                         },
                         taskRunning = scanning,
                         coverUri = pb.current?.coverUri,
+                        snowFalls = pb.current == null,
                     )
                 }
                 if (landscape) NavRail(

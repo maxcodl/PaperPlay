@@ -569,6 +569,7 @@ private fun Artwork(song: SongUi, playing: Boolean, size: androidx.compose.ui.un
                 .scale(scale)
                 .registerFullCoverBounds(coverBounds)
                 .graphicsLayer { alpha = if (controller.isCoverFlightActive(coverBounds)) 0f else 1f }
+                .playerSnowCap(RoundedCornerShape(28.dp), seed = 6)
                 .shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black, spotColor = Color.Black),
         ) {
             androidx.compose.animation.Crossfade(
