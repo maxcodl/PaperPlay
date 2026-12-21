@@ -59,6 +59,73 @@ class UsbAudioSinkFaultInjectionTest {
         assertNotNull(fallbackReason)
     }
 
+    /** Records what reaches the DAC, in order. */
+    private class RecordingApi(val fillBytes: Long = 0L, private val base: CoarseUsbSessionApi = FaultingCoarseApi()) : CoarseUsbSessionApi by base {
+        val calls = mutableListOf<String>()
+        var written = 0
+        override fun applyVolume(handle: Long, featureUnitId: Int, controlIface: Int, channel: Int, volumeRaw: Int, mute: Boolean): Int {
+            calls += "volume $volumeRaw"; return 0
+        }
+        override fun start(handle: Long): Int { calls += "start"; return 0 }
+        override fun setMuteRamp(handle: Long, muted: Boolean): Int { calls += if (muted) "silent" else "heard"; return 0 }
+        override fun writePcm(handle: Long, buffer: ByteBuffer, offset: Int, length: Int): Int { written += length; return length }
+        override fun getStats(handle: Long, outStats: LongArray): Int { outStats[3] = fillBytes; return 0 }
+    }
+
+    @Test
+    fun `a fresh DAC plays silence until its volume was written again`() {
+        val api = RecordingApi()
+        var now = 1_000L
+        val c = UsbCoarseSinkController(api, { now })
+        assertTrue(c.openAndConfigure(1, 0, 1, 1, 1, true, 9, true, 2, 44100, 16, 2, 2, true, false, 0, -11136, false))
+        assertEquals(listOf("volume -11136", "start", "silent"), api.calls)
+        c.onSeekOrFlush() // a seek in that moment must not let the song through early
+        api.calls.clear()
+        now += UsbCoarseSinkController.VOLUME_SETTLE_MS - 1
+        assertTrue(c.writePcm(ByteBuffer.allocateDirect(64), 16, false))
+        assertEquals(emptyList(), api.calls)
+        assertTrue(c.applyLiveVolume(-12800, false)) // turned down meanwhile: the later level counts
+        api.calls.clear()
+        now += 1
+        assertTrue(c.writePcm(ByteBuffer.allocateDirect(64), 16, false))
+        assertEquals(listOf("volume -12800", "heard"), api.calls)
+    }
+
+    @Test
+    fun `a song shorter than the silent start is still heard`() {
+        val api = RecordingApi()
+        var now = 0L
+        val c = UsbCoarseSinkController(api, { now })
+        assertTrue(c.openAndConfigure(1, 0, 1, 1, 1, true, 9, true, 2, 44100, 16, 2, 2, true, false, 0, -11136, false))
+        assertTrue(c.writePcm(ByteBuffer.allocateDirect(64), 16, false))
+        now += UsbCoarseSinkController.VOLUME_SETTLE_MS
+        c.hasPendingData()
+        assertEquals("heard", api.calls.last())
+    }
+
+    @Test
+    fun `only the asked length waits in the ring, in whole frames`() {
+        // 44.1 kHz, 16 bit, stereo: 600 ms are 105840 bytes. 42 bytes of room take ten frames.
+        val api = RecordingApi(fillBytes = 105_840L - 42L)
+        val c = UsbCoarseSinkController(api, { 0L })
+        assertTrue(c.openAndConfigure(1, 0, 1, 1, 1, true, 9, true, 2, 44100, 16, 2, 2, true, false, 0, 0, false))
+        c.maxQueuedMs = 600
+        val buf = ByteBuffer.allocateDirect(400)
+        assertTrue(c.writePcm(buf, 16, false))
+        assertEquals(40, api.written)
+        assertEquals(40, buf.position())
+        val full = RecordingApi(fillBytes = 105_840L)
+        val c2 = UsbCoarseSinkController(full, { 0L })
+        assertTrue(c2.openAndConfigure(1, 0, 1, 1, 1, true, 9, true, 2, 44100, 16, 2, 2, true, false, 0, 0, false))
+        c2.maxQueuedMs = 600
+        assertTrue(c2.writePcm(buf, 16, false))
+        assertEquals(0, full.written)
+        assertEquals(40, buf.position())
+        c2.maxQueuedMs = 0
+        assertTrue(c2.writePcm(buf, 16, false))
+        assertEquals(360, full.written)
+    }
+
     @Test
     fun `a sample cut by a full ring is finished first so later samples are not shifted`() {
         // 16-bit source on a 24-bit, 3-byte DAC: the converter runs. The ring takes 7 bytes, then 1, then everything.

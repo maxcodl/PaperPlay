@@ -432,6 +432,32 @@ class UnifiedUsbAudioSinkContractTest {
     }
 
     @Test
+    fun `sound held back until play counts as pending so the player can become ready and call play`() {
+        PlaybackCore.usbExclusiveMode = true
+        val sink = UnifiedUsbAudioSink(
+            context = null,
+            normalSink = FakeDelegateAudioSink(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY),
+            sessionApi = unusedSessionApi,
+            usbOpenRunner = { false },
+            clockMs = { 1_000L },
+        )
+        sink.configure(AudioSink.AudioSinkConfig.Builder(pcmFormat("audio/raw", C.ENCODING_PCM_24BIT, rate = 44100)).build())
+        sink.markPendingUsbAttach()
+        assertFalse(sink.hasPendingData(), "Nothing was handed over yet")
+
+        val buf = ByteBuffer.allocateDirect(600)
+        assertFalse(sink.handleBuffer(buf, 0L, 1), "Paused: the DAC is not taken yet")
+        assertEquals(600, buf.remaining())
+        assertTrue(sink.hasPendingData(), "Media3 calls play() only once the sink has data; without this it buffers for ever")
+
+        sink.flush()
+        assertFalse(sink.hasPendingData(), "A seek drops the held sound")
+        assertFalse(sink.handleBuffer(buf, 0L, 1))
+        sink.play()
+        assertFalse(sink.hasPendingData(), "After play the real output answers")
+    }
+
+    @Test
     fun `earbuds connected after the DAC keep the music until they are gone`() {
         PlaybackCore.usbExclusiveMode = true
         val delegate = FakeDelegateAudioSink(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY)

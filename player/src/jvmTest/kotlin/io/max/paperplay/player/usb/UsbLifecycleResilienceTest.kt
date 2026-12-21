@@ -77,6 +77,42 @@ class UsbLifecycleResilienceTest {
         assertTrue(calls.contains("release:77"))
     }
 
+    private val quietOps = object : UsbSystemOps {
+        override fun loadNativeLibrary() {}
+        override fun openUsbDevice(deviceId: Int) = true
+        override fun requestUsbPermission(deviceId: Int) {}
+        override fun pauseGraceNative(handle: Long) = 0
+        override fun resumeGraceNative(handle: Long) = 0
+        override fun releaseClaimAndReattach(handle: Long) {}
+    }
+
+    @Test
+    fun `replug is asked for only after the DAC was used, once Bit-perfect is off, until it is unplugged`() {
+        val coord = UnifiedUsbCoordinator(newPrefs(), quietOps, FakeTimer(), BitPerfectMode.ON, systemNeedsReplug = true)
+        coord.onModeChanged(BitPerfectMode.OFF)
+        assertFalse(coord.replugNeeded.value, "the DAC was never taken")
+
+        coord.onModeChanged(BitPerfectMode.ON)
+        coord.onNativeSessionOpened(11L, 1, "DAC")
+        assertFalse(coord.replugNeeded.value, "still playing directly")
+        coord.onNativeSessionClosed(11L) // given back while paused, before the switch
+        coord.onModeChanged(BitPerfectMode.OFF)
+        assertTrue(coord.replugNeeded.value)
+
+        coord.onHotUnplug(1)
+        assertFalse(coord.replugNeeded.value)
+        coord.onModeChanged(BitPerfectMode.OFF)
+        assertFalse(coord.replugNeeded.value, "plugged in again and not used since")
+    }
+
+    @Test
+    fun `other phones are never asked to replug`() {
+        val coord = UnifiedUsbCoordinator(newPrefs(), quietOps, FakeTimer(), BitPerfectMode.ON)
+        coord.onNativeSessionOpened(11L, 1, "DAC")
+        coord.onModeChanged(BitPerfectMode.OFF)
+        assertFalse(coord.replugNeeded.value)
+    }
+
     @Test
     fun `hot-unplug and Bluetooth route change release claim cleanly`() {
         val released = mutableListOf<Long>()

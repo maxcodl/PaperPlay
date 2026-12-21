@@ -71,6 +71,20 @@ object HomeShelves {
     const val ON_REPEAT_MIN_HEARD_MS = 30_000L
     const val ON_REPEAT_MIN_COUNT = 2
     const val ON_REPEAT_MAX = 50
+    const val RECENT_TITLE = "Recently played"
+
+    // Songs on an album look the same on a shelf, even though each has its own file.
+    private fun keyOf(s: Song): String = if (s.album.isNotEmpty()) "album:${s.album}" else s.cover_path ?: s.unique_id
+
+    /**
+     * [plan] with its Recently played row made from [recent] as it is now. The plan stands for hours; what was just played has to show
+     * at once. The other rows stay put, so a song just played can also be on one of them until the next plan.
+     */
+    fun withRecent(plan: HomeMix, recent: List<Song>): HomeMix {
+        val row = recent.distinctBy { keyOf(it) }.take(SHELF_MAX)
+        if (row.size < SHELF_MIN) return plan
+        return HomeMix(plan.tiles, listOf(MixShelf(RECENT_TITLE, ShelfKind.SONGS, row)) + plan.shelves.filter { it.title != RECENT_TITLE })
+    }
 
     /**
      * Plans the Home page so nothing repeats: a song, or any song sharing its cover, appears at most once across
@@ -91,8 +105,6 @@ object HomeShelves {
         val live = songs.filter { it.unique_id !in gone }
         val random = Random(day.year * 1000 + day.month * 40 + day.day)
         val seen = HashSet<String>()
-        // Songs on an album look the same on a shelf, even though each has its own file.
-        fun keyOf(s: Song): String = if (s.album.isNotEmpty()) "album:${s.album}" else s.cover_path ?: s.unique_id
         fun <T> shuffled(items: Iterable<T>): List<T> = items.toMutableList().also { it.shuffle(random) }
         fun rankForDay(items: List<Song>): List<Song> {
             if (scoreOf == null) return shuffled(items)
@@ -153,7 +165,7 @@ object HomeShelves {
             groupShelf(title, kind, pool)?.let { shelves.add(it) }
         }
 
-        addSongs("Recently played", recent.filter { it.unique_id !in gone })
+        addSongs(RECENT_TITLE, recent.filter { it.unique_id !in gone })
 
         // "On repeat" is placed first among generated tiles when >= 4 live songs qualify, using up to 4 unseen collage covers.
         val tiles = ArrayList<MixTile>()

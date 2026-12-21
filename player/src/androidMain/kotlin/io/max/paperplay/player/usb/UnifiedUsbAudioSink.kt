@@ -1,7 +1,9 @@
 package io.max.paperplay.player.usb
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -124,6 +126,8 @@ class UnifiedUsbAudioSink internal constructor(
     companion object {
         const val DEFAULT_OPEN_WAIT_BUDGET_MS = 400L
         const val DEFAULT_REOPEN_COOLDOWN_MS = 2_000L
+        const val MAX_DAC_RETRIES = 2
+        const val ON_SCREEN_QUEUE_MS = 600
 
         @Volatile
         var currentInstance: UnifiedUsbAudioSink? = null
@@ -142,6 +146,10 @@ class UnifiedUsbAudioSink internal constructor(
     var isUsbModeActive: Boolean = false
         private set
 
+    /** A buffer was refused only because playback has not started: the DAC is taken at [play]. See [hasPendingData]. */
+    @Volatile
+    private var heldUntilPlay: Boolean = false
+
     @Volatile
     private var normalSinkConfigured: Boolean = false
 
@@ -150,6 +158,10 @@ class UnifiedUsbAudioSink internal constructor(
 
     @Volatile
     private var pendingUsbAttach: Boolean = false
+
+    /** The DAC is plugged in but did not start, so Android plays: when to try again, 0 for never. */
+    private var retryDacAtMs: Long = 0L
+    private var dacRetries: Int = 0
 
     @Volatile
     private var lastOpenFailureMs: Long = Long.MIN_VALUE / 2
@@ -307,6 +319,14 @@ class UnifiedUsbAudioSink internal constructor(
         }
     }
 
+    private fun retryDacLater() {
+        val attached = UsbAudioManager.instance?.enumerateAudioDevices()?.isNotEmpty() == true
+        if (!attached || dacRetries >= MAX_DAC_RETRIES) return
+        dacRetries++
+        retryDacAtMs = clockMs() + reopenCooldownMs + 500L
+        PlayLog.log("usb", "UnifiedUsbAudioSink: the DAC did not start, Android plays for now; try $dacRetries of $MAX_DAC_RETRIES follows")
+    }
+
     private fun tryReopenAfterIdleRelease(forceBypassReturn: Boolean = false): Boolean {
         val eligible = releasedWhileIdle || pendingUsbAttach || forceBypassReturn
         if (sinkReleased || !eligible || !PlaybackCore.usbExclusiveMode || otherOutputWins) return false
@@ -325,6 +345,7 @@ class UnifiedUsbAudioSink internal constructor(
         if (!opened) {
             releasedWhileIdle = false
             pendingUsbAttach = false
+            retryDacLater()
             return false
         }
         if (runner != null) {
@@ -370,7 +391,7 @@ class UnifiedUsbAudioSink internal constructor(
         val rawIdx = am.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, max)
         val coord = UnifiedUsbDacManager.instance?.coordinator
         val safeIdx = coord?.computeSafeSyncedIndex(rawIdx, max, isUser = isUser) ?: rawIdx
-        val (volRaw, muted) = computeCurveVolumeRaw(safeIdx, max, activeHwVolRef)
+        val (volRaw, muted) = computeCurveVolumeRaw(safeIdx, max, activeHwVolRef, am)
         val ok = coarseController.applyLiveVolume(volRaw, muted)
         val readRaw = coarseController.lastVolumeReadbackRaw
         PlayLog.log(
@@ -384,6 +405,7 @@ class UnifiedUsbAudioSink internal constructor(
         index: Int,
         maxIndex: Int,
         hwVol: UsbHardwareVolume?,
+        am: AudioManager?,
     ): Pair<Int, Boolean> {
         if (index <= 0) {
             val minRaw = hwVol?.minRaw ?: (-0x4000).toShort()
@@ -395,7 +417,10 @@ class UnifiedUsbAudioSink internal constructor(
         val minDb = minRaw.toFloat() / 256.0f
         val maxDb = maxRaw.toFloat() / 256.0f
         val resDb = resRaw.toFloat() / 256.0f
-        val db = UsbVolumeCurve.computeVolumeDb(index, maxIndex, minDb, maxDb, resDb)
+        val androidDb = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { am?.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, AudioDeviceInfo.TYPE_USB_HEADSET) }.getOrNull()
+        } else null
+        val db = UsbVolumeCurve.matchAndroid(UsbVolumeCurve.computeVolumeDb(index, maxIndex, minDb, maxDb, resDb), androidDb, index, minDb)
         val raw = UsbVolumeCurve.dbToRaw(db, minRaw, maxRaw, resRaw)
         return raw.toInt() to false
     }
@@ -431,6 +456,7 @@ class UnifiedUsbAudioSink internal constructor(
 
     override fun configure(config: AudioSink.AudioSinkConfig) {
         if (sinkReleased) return
+        heldUntilPlay = false
         // The next song in the same format: the DAC just goes on. Opening it again would throw away what it has not played yet.
         val was = currentFormat
         if (isUsbModeActive && was != null && coarseController.handle != 0L && !coarseController.isFallback && PlaybackCore.usbExclusiveMode &&
@@ -482,6 +508,7 @@ class UnifiedUsbAudioSink internal constructor(
                     isUsbModeActive = false
                     PlaybackCore.usbActive = false
                     if (isDoP) throw AudioSink.ConfigurationException("USB DAC open timed out or failed", f)
+                    retryDacLater()
                     super.configure(config)
                     normalSinkConfigured = true
                     return
@@ -542,6 +569,8 @@ class UnifiedUsbAudioSink internal constructor(
             val why = (selection as? FormatSelectionResult.Failure)?.reason
             PlayLog.log("usb", "UnifiedUsbAudioSink: the DAC has no setting for ${f.sampleRate} Hz $depth bit ${f.channelCount} ch, Android plays it: $why")
             PlaybackCore.usbStatus = "Not direct: $why"
+            // The song before may have played directly: Android cannot play through the DAC while its interface is still claimed here.
+            if (coarseController.handle != 0L) closeCoarseAndNotify()
             isUsbModeActive = false
             PlaybackCore.usbActive = false
             if (isDoP) throw AudioSink.ConfigurationException("DAC does not support DoP format", f)
@@ -560,7 +589,7 @@ class UnifiedUsbAudioSink internal constructor(
         val sysIdx = (am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: (maxIdx / 4).coerceAtLeast(1)).coerceIn(0, maxIdx)
         val coord = UnifiedUsbDacManager.instance?.coordinator
         val safeIdx = coord?.computeSafeSyncedIndex(sysIdx, maxIdx, isUser = false) ?: sysIdx
-        val (initialVolRaw, initialMuted) = computeCurveVolumeRaw(safeIdx, maxIdx, usbManager.hardwareVolume)
+        val (initialVolRaw, initialMuted) = computeCurveVolumeRaw(safeIdx, maxIdx, usbManager.hardwareVolume, am)
         val volChannels = when {
             fu == null -> listOf(0)
             fu.hasMasterVolume -> listOf(0)
@@ -571,8 +600,8 @@ class UnifiedUsbAudioSink internal constructor(
         val wireDepth = alt.bitResolution
         val epAttr = alt.computeNativeEpAttributes(f.sampleRate)
 
-        val ok = coarseController.openAndConfigure(
-            fd = connected.connection.fileDescriptor,
+        fun openOn(fd: Int) = coarseController.openAndConfigure(
+            fd = fd,
             controlIface = desc.acInterfaceNumber,
             streamingIface = alt.interfaceNumber,
             targetAlt = alt.altSetting,
@@ -593,6 +622,17 @@ class UnifiedUsbAudioSink internal constructor(
             volumeChannels = volChannels,
             epAttributes = epAttr,
         )
+        var ok = openOn(connected.connection.fileDescriptor)
+        if (!ok && !isDoP) {
+            // A replugged DAC comes back under the same id, so the connection kept here can be the dead one: open a new one and try once more.
+            PlayLog.log("usb", "UnifiedUsbAudioSink: the DAC did not start (${coarseController.lastFailureReason}); trying again on a new connection")
+            usbManager.closeCurrentConnection()
+            val reopen = { UnifiedUsbDacManager.instance?.reopenActiveDeviceIfPermitted() == true }
+            // Already on the open thread when this runs inside tryReopenAfterIdleRelease.
+            if (inFlightOpenFuture?.isDone == false) reopen() else runBoundedOffThreadOpen(reopen)
+            val fresh = usbManager.state.value as? UsbAudioState.Connected
+            if (fresh != null && fresh !== connected) ok = openOn(fresh.connection.fileDescriptor)
+        }
         if (!ok) {
             PlayLog.log(
                 "usb",
@@ -609,6 +649,7 @@ class UnifiedUsbAudioSink internal constructor(
             if (isDoP || coarseController.isHardStopped) {
                 throw AudioSink.ConfigurationException(coarseController.lastFailureReason ?: "DoP configure failed", f)
             }
+            retryDacLater()
             super.configure(config)
             normalSinkConfigured = true
             return
@@ -616,6 +657,8 @@ class UnifiedUsbAudioSink internal constructor(
 
         bypassedForSpeed = false
         isUsbModeActive = true
+        retryDacAtMs = 0L
+        dacRetries = 0
         normalSinkConfigured = false
         pendingEqBuf = null
         usbPcmEq.configure(f.sampleRate, f.channelCount, f.pcmEncoding)
@@ -675,9 +718,14 @@ class UnifiedUsbAudioSink internal constructor(
     ): Boolean {
         val f = currentFormat
         if (!isUsbModeActive || f == null) {
+            if (retryDacAtMs != 0L && clockMs() >= retryDacAtMs) {
+                retryDacAtMs = 0L
+                pendingUsbAttach = PlaybackCore.usbExclusiveMode
+            }
             val fromSpeedBypass = bypassedForSpeed && abs(PlaybackCore.speed - 1.0f) <= 0.001f && PlaybackCore.usbExclusiveMode
             if (releasedWhileIdle || pendingUsbAttach || fromSpeedBypass) {
                 if (!sinkPlaying) {
+                    heldUntilPlay = true
                     return false
                 }
                 if (tryReopenAfterIdleRelease(forceBypassReturn = fromSpeedBypass)) {
@@ -766,6 +814,8 @@ class UnifiedUsbAudioSink internal constructor(
         }
         val posBefore = feedBuf.position()
         val beforeRem = feedBuf.remaining()
+        // On screen an equalizer change should be heard at once; in the background the full buffer rides out a sleeping phone.
+        coarseController.maxQueuedMs = if (PlaybackCore.onScreen) ON_SCREEN_QUEUE_MS else 0
         val ok = coarseController.writePcm(feedBuf, srcBits, isFloat)
         val afterRem = feedBuf.remaining()
         val consumed = (beforeRem - afterRem).coerceAtLeast(0)
@@ -842,6 +892,7 @@ class UnifiedUsbAudioSink internal constructor(
 
     override fun play() {
         sinkPlaying = true
+        heldUntilPlay = false
         if (!isUsbModeActive) {
             val fromSpeedBypass = bypassedForSpeed && abs(PlaybackCore.speed - 1.0f) <= 0.001f && PlaybackCore.usbExclusiveMode
             if ((releasedWhileIdle || pendingUsbAttach || fromSpeedBypass) && tryReopenAfterIdleRelease(forceBypassReturn = fromSpeedBypass)) {
@@ -893,6 +944,7 @@ class UnifiedUsbAudioSink internal constructor(
     }
 
     override fun flush() {
+        heldUntilPlay = false
         hasAnchorPosition = false
         pendingEqBuf = null
         lastTapPtsUs = C.TIME_UNSET
@@ -912,6 +964,7 @@ class UnifiedUsbAudioSink internal constructor(
     }
 
     override fun reset() {
+        heldUntilPlay = false
         anchorPositionUs = 0L
         hasAnchorPosition = false
         baseFramesConsumed = 0L
@@ -941,8 +994,9 @@ class UnifiedUsbAudioSink internal constructor(
     override fun isEnded(): Boolean =
         if (!isUsbModeActive) (if (normalSinkConfigured) super.isEnded() else false) else coarseController.isEnded()
 
+    /** Media3 starts a player (and calls [play]) only once its sink has data, so sound held back until [play] has to count. */
     override fun hasPendingData(): Boolean =
-        if (!isUsbModeActive) (if (normalSinkConfigured) super.hasPendingData() else false) else coarseController.hasPendingData()
+        if (heldUntilPlay) true else if (!isUsbModeActive) (if (normalSinkConfigured) super.hasPendingData() else false) else coarseController.hasPendingData()
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
         PlaybackCore.speed = playbackParameters.speed

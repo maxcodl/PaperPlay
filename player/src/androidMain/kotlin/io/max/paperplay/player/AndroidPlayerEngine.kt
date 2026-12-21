@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** The activity tells the player whether the app is on screen (see [PlaybackCore.onScreen]). */
+fun setAppOnScreen(on: Boolean) { PlaybackCore.onScreen = on }
+
 /**
  * Call once (e.g. Activity/Application onCreate) before [createPlayerEngine].
  * [upstream] is the hook for non-stream URIs; Telegram files should use [QueueItem.source] instead.
@@ -82,6 +85,10 @@ internal object AndroidUsbDacBackend : io.max.paperplay.player.usb.UsbDacControl
     override fun dismissDiscoveryHint(vidPid: String) {
         io.max.paperplay.player.usb.UnifiedUsbDacManager.instance?.dismissHint(vidPid)
     }
+
+    private val noReplug = MutableStateFlow(false)
+    override val replugNeeded: StateFlow<Boolean>
+        get() = io.max.paperplay.player.usb.UnifiedUsbDacManager.instance?.coordinator?.replugNeeded ?: noReplug
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stackSwitchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -867,7 +874,8 @@ class AndroidPlayerEngine : PlayerEngine {
             }
             controller = mc
             mc.addListener(playerListener)
-            if (volumeLevel < 1f) mc.volume = volumeLevel
+            // Not volumeLevel: that can hold the phone's own volume, which Android applies already.
+            if (userVolume < 1f) applyVolume()
             PlaybackCore.eqGains?.let { sendEqualizer(mc, it) }
             if (PlaybackCore.normalize) sendNormalize(mc, true)
             if (PlaybackCore.speed != 1f) mc.setPlaybackSpeed(PlaybackCore.speed)

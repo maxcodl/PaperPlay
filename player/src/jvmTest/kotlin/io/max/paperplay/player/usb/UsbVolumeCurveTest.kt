@@ -136,6 +136,25 @@ class UsbVolumeCurveTest {
         assertEquals(0, userDecrease)
     }
 
+    /** Android's steps and the DAC's range as logged on the owner's phone with a KZ C04. */
+    @Test
+    fun bitPerfectFollowsAndroidsLoudnessButNeverReachesTheDacsSilentFloor() {
+        val android = listOf(-63f, -57f, -51f, -45f, -40f, -35f, -32f, -29f, -26f, -23f, -20f, -17f, -14f, -11f, -8f, 0f)
+        val levels = android.mapIndexed { i, db ->
+            val step = i + 1
+            UsbVolumeCurve.matchAndroid(UsbVolumeCurve.computeVolumeDb(step, 16, -50f, 0f, 0.5f), db, step, -50f)
+        }
+        assertEquals(android.drop(3), levels.drop(3), "from step 4 on as loud as Android")
+        assertTrue(levels.all { it > -50f }, "no step may be the DAC's silent floor: $levels")
+        assertTrue(levels.zipWithNext().all { (a, b) -> b > a }, "every step louder than the one before: $levels")
+    }
+
+    @Test
+    fun withoutAndroidsTableTheOwnCurveIsUsed() {
+        assertEquals(-20f, UsbVolumeCurve.matchAndroid(-20f, null, 10, -50f))
+        assertEquals(-20f, UsbVolumeCurve.matchAndroid(-20f, Float.NEGATIVE_INFINITY, 10, -50f))
+    }
+
     @Test
     fun testIndex0MutesHardwareConversion() {
         val minRaw: Short = -18944 // -74.0 dB

@@ -51,6 +51,8 @@ class UnifiedUsbCoordinator(
     private val scheduler: PauseTimerScheduler,
     initialMode: BitPerfectMode = BitPerfectMode.OFF,
     val pauseGraceTimeoutMs: Long = DEFAULT_PAUSE_GRACE_TIMEOUT_MS,
+    /** This phone plays nothing through a DAC the app has used until it is plugged in again (MediaTek USB audio offload). */
+    private val systemNeedsReplug: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_PAUSE_GRACE_TIMEOUT_MS = 25_000L
@@ -68,6 +70,11 @@ class UnifiedUsbCoordinator(
 
     private val _pendingHint = MutableStateFlow<DiscoveredUsbDacHint?>(null)
     val pendingHint: StateFlow<DiscoveredUsbDacHint?> = _pendingHint
+
+    private val _replugNeeded = MutableStateFlow(false)
+    /** True once Bit-perfect is off again after using the DAC on a phone that stays silent until it is replugged. */
+    val replugNeeded: StateFlow<Boolean> = _replugNeeded
+    private var usedSincePlugged = false
 
     @Volatile
     var activeHandle: Long = 0L
@@ -159,6 +166,7 @@ class UnifiedUsbCoordinator(
             activeHandle = handle
             currentDeviceId = deviceId
             hasActiveClaim = handle != 0L
+            if (hasActiveClaim) usedSincePlugged = true
             hasActiveClaim && _mode.value == BitPerfectMode.ON
         }
         if (claimed) {
@@ -197,7 +205,9 @@ class UnifiedUsbCoordinator(
             _pendingHint.value = null
             releaseClaim("Bit-perfect turned off")
             setStatus(BitPerfectStatus.Off)
+            _replugNeeded.value = systemNeedsReplug && usedSincePlugged
         } else {
+            _replugNeeded.value = false
             _pendingHint.value?.let { hintTracker.markHintShown(it.vidPid) }
             _pendingHint.value = null
             setStatus(BitPerfectStatus.Standby(reason = "Waiting for USB DAC"))
@@ -320,6 +330,8 @@ class UnifiedUsbCoordinator(
 
     fun onHotUnplug(deviceId: Int) {
         if (currentDeviceId == null || currentDeviceId == deviceId) {
+            usedSincePlugged = false
+            _replugNeeded.value = false
             isPlaying = false
             cancelPauseTimer()
             releaseClaim("USB DAC unplugged")

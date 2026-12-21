@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val NoUsbDiscoveryHint = MutableStateFlow<DiscoveredUsbDacHint?>(null)
+private val NoReplug = MutableStateFlow(false)
 
 /**
  * Android-only USB DAC & diagnostic capability contract exposed via [io.max.paperplay.player.PlayerEngine.dacController].
@@ -12,6 +13,8 @@ private val NoUsbDiscoveryHint = MutableStateFlow<DiscoveredUsbDacHint?>(null)
 interface UsbDacController {
     val usbExclusiveStatus: StateFlow<UsbExclusiveStatus?>
     val pendingDiscoveryHint: StateFlow<DiscoveredUsbDacHint?> get() = NoUsbDiscoveryHint
+    /** The DAC stays silent for Android until it is unplugged and plugged in again; see UnifiedUsbCoordinator. */
+    val replugNeeded: StateFlow<Boolean> get() = NoReplug
     fun dismissDiscoveryHint(vidPid: String) {}
     fun setUsbExclusive(on: Boolean)
     fun setUseUnifiedBitPerfect(enabled: Boolean) {}

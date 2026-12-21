@@ -177,8 +177,15 @@ class UsbCoarseSinkController internal constructor(
     private var lastVolRaw: Int = 0
     private var lastMute: Boolean = false
 
+    /** Set while a freshly started DAC plays only silence: some take their volume only once sound runs, and the first moment came out loud. */
+    private var settleUntilMs: Long = 0L
+
+    /** How much sound may wait in the ring, in ms; 0 fills all of it. An EQ change is heard only after what already waits there. */
+    @Volatile var maxQueuedMs: Int = 0
+
     companion object {
         const val SEEK_UNDERRUN_WINDOW_MS = 500L
+        const val VOLUME_SETTLE_MS = 300L
         const val SINK_UNSUPPORTED = 0
         const val SINK_SUPPORTED_DIRECTLY = 2
 
@@ -276,6 +283,10 @@ class UsbCoarseSinkController internal constructor(
                 closeUnlocked()
                 return failOrHardStop("USB start failed (code=$rcStart)")
             }
+            if (hasHwVol && fuId > 0) {
+                api.setMuteRamp(handle, true)
+                settleUntilMs = clockMs() + VOLUME_SETTLE_MS
+            }
 
             lastConfigureWasInPlace = wasAlreadyOpen
             confirmedRateHz = sampleRate
@@ -332,10 +343,33 @@ class UsbCoarseSinkController internal constructor(
         return 0
     }
 
+    /** After the silent start the volume is written once more, and only then is the song let through. False when the DAC refused it. */
+    private fun settleVolume(h: Long): Boolean {
+        if (settleUntilMs == 0L || clockMs() < settleUntilMs) return true
+        if (!applyLiveVolume(lastVolRaw, lastMute)) {
+            close()
+            return failOrHardStop("Hardware volume could not be confirmed after start")
+        }
+        settleUntilMs = 0L
+        api.setMuteRamp(h, false)
+        muteRampedDown = false
+        return true
+    }
+
+    /** Bytes the ring may still take under [maxQueuedMs], whole frames only. */
+    private fun roomInRing(h: Long): Int {
+        val ms = maxQueuedMs
+        if (ms <= 0 || api.getStats(h, statsScratch) < 0) return Int.MAX_VALUE
+        val frame = lastChannels * lastSubslotSize
+        val cap = confirmedRateHz.toLong() * ms / 1000L * frame
+        return ((cap - statsScratch[3]).coerceIn(0L, Int.MAX_VALUE.toLong()) / frame * frame).toInt()
+    }
+
     fun writePcm(buffer: ByteBuffer, sourceBitDepth: Int, isFloat: Boolean): Boolean {
         val h = handle
         if (h == 0L || closing || isFallback || isHardStopped) return false
         return try {
+            if (!settleVolume(h)) return false
             val left = flushCarry(h)
             if (left < 0) {
                 close()
@@ -343,16 +377,21 @@ class UsbCoarseSinkController internal constructor(
                 return false
             }
             if (carry != null) return true // the ring is still full
-            if (muteRampedDown && buffer.hasRemaining()) {
+            if (settleUntilMs == 0L && muteRampedDown && buffer.hasRemaining()) {
                 api.setMuteRamp(h, false)
                 muteRampedDown = false
+            }
+            val room = roomInRing(h)
+            if (room == 0) {
+                checkUnderrunHealth(h)
+                return true
             }
             val wireBuf = converter.convert(buffer, sourceBitDepth, isFloat, lastSubslotSize, confirmedBitDepth.takeIf { it > 0 } ?: (lastSubslotSize * 8))
             val beforePos = wireBuf.position()
             val len = wireBuf.remaining()
             if (len <= 0) return true
 
-            val written = api.writePcm(h, wireBuf, beforePos, len)
+            val written = api.writePcm(h, wireBuf, beforePos, minOf(len, room))
             if (written < 0) {
                 close()
                 failOrHardStop("USB write error (code=$written)")
@@ -475,6 +514,7 @@ class UsbCoarseSinkController internal constructor(
     fun hasPendingData(): Boolean {
         val h = handle
         if (h == 0L || closing) return false
+        if (!settleVolume(h)) return false // a song shorter than the silent start gets no further write
         if (api.getStats(h, statsScratch) < 0) return false
         return statsScratch[3] > 0L
     }
@@ -538,6 +578,7 @@ class UsbCoarseSinkController internal constructor(
         isStreaming = false
         isPausedGrace = false
         muteRampedDown = false
+        settleUntilMs = 0L
         if (h != 0L) {
             runCatching { api.close(h) }
         }

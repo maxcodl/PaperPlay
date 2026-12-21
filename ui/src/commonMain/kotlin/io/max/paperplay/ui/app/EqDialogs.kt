@@ -46,12 +46,14 @@ internal val builtInParametricPresets: List<ParametricEqProfile> = listOf(
         id = "builtin-bass-boost",
         name = "Deep Bass",
         source = "Built-in",
-        preampDb = 0f,
-        autoPreamp = true,
+        // The automatic preamp takes the whole boost away again, so the bass only stayed where it was and the rest got quieter.
+        // Half of it is given back here and the limiter catches the peaks.
+        preampDb = -4f,
+        autoPreamp = false,
         limiterEnabled = true,
         bands = listOf(
             ParametricBand(1, true, PeqFilterType.HP, PeqChannel.STEREO, 22f, 0f, 0.71f),
-            ParametricBand(2, true, PeqFilterType.LSC, PeqChannel.STEREO, 95f, 6.5f, 0.71f),
+            ParametricBand(2, true, PeqFilterType.LSC, PeqChannel.STEREO, 95f, 9f, 0.71f),
             ParametricBand(3, true, PeqFilterType.PK, PeqChannel.STEREO, 200f, -1.5f, 1.2f),
             ParametricBand(4, true, PeqFilterType.PK, PeqChannel.STEREO, 2800f, 1.2f, 1.8f),
             ParametricBand(5, true, PeqFilterType.HSC, PeqChannel.STEREO, 10000f, 1.0f, 0.71f),
@@ -65,10 +67,10 @@ internal val builtInParametricPresets: List<ParametricEqProfile> = listOf(
         autoPreamp = true,
         limiterEnabled = true,
         bands = listOf(
-            ParametricBand(1, true, PeqFilterType.LSC, PeqChannel.STEREO, 100f, -1.5f, 0.71f),
-            ParametricBand(2, true, PeqFilterType.PK, PeqChannel.STEREO, 250f, -2.0f, 1.1f),
-            ParametricBand(3, true, PeqFilterType.PK, PeqChannel.STEREO, 1800f, 2.5f, 1.4f),
-            ParametricBand(4, true, PeqFilterType.PK, PeqChannel.STEREO, 3500f, 2.0f, 1.6f),
+            ParametricBand(1, true, PeqFilterType.LSC, PeqChannel.STEREO, 100f, -3f, 0.71f),
+            ParametricBand(2, true, PeqFilterType.PK, PeqChannel.STEREO, 250f, -3f, 1.1f),
+            ParametricBand(3, true, PeqFilterType.PK, PeqChannel.STEREO, 1800f, 4f, 1.4f),
+            ParametricBand(4, true, PeqFilterType.PK, PeqChannel.STEREO, 3500f, 3.5f, 1.6f),
             ParametricBand(5, true, PeqFilterType.HSC, PeqChannel.STEREO, 8500f, -0.5f, 0.71f),
         ),
     ),

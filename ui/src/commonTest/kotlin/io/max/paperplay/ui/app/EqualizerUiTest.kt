@@ -1,5 +1,6 @@
 package io.max.paperplay.ui.app
 
+import io.max.paperplay.player.PeqFilterType
 import io.max.paperplay.player.BitPerfectStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -79,5 +80,14 @@ class EqualizerUiTest {
         assertEquals("1000", fmtRawNum(1000f))
         assertTrue(builtInParametricPresets.size >= 5)
         assertTrue(builtInParametricPresets.all { it.bands.isNotEmpty() })
+    }
+
+    /** The boost has to survive the preamp, or the bass stays where it was and only the rest gets quieter. */
+    @Test
+    fun deepBassMakesTheBassLouder() {
+        val deep = builtInParametricPresets.first { it.name == "Deep Bass" }
+        val shelf = deep.bands.first { it.type == PeqFilterType.LSC }
+        assertTrue(!deep.autoPreamp && deep.limiterEnabled)
+        assertTrue(shelf.gainDb + deep.preampDb >= 4f)
     }
 }

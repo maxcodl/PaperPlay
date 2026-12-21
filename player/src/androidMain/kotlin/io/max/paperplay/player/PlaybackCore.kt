@@ -66,6 +66,8 @@ internal object PlaybackCore {
     @Volatile var devUsbAdpfEnabled = false
     @Volatile var devUsbSilentKeepAliveEnabled = false
     @Volatile var usbExclusiveMode = false
+    /** The app is on screen, so an equalizer change has to be heard at once. Set by the activity; the USB helpers may not exist yet. */
+    @Volatile var onScreen = false
     @Volatile var sinkChainMode: SinkChainMode = SinkChainMode.FULL
     @Volatile var usbActive = false
     @Volatile var usbStatus: String? = null

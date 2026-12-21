@@ -569,10 +569,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        io.max.paperplay.player.setAppOnScreen(true)
         io.max.paperplay.player.usb.UsbAudioManager.instance?.onActivityResumed()
     }
 
     override fun onPause() {
+        io.max.paperplay.player.setAppOnScreen(false)
         io.max.paperplay.player.usb.UsbAudioManager.instance?.onActivityPaused()
         super.onPause()
     }

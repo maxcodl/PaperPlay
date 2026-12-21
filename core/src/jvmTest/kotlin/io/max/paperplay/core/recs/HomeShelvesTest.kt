@@ -146,4 +146,16 @@ class HomeShelvesTest {
             }
         }
     }
+
+    @Test
+    fun aSongPlayedAfterThePlanLeadsRecentlyPlayedAndTheOtherRowsStay() = runBlocking {
+        val songs = (0 until 24).map { song("s$it", "Artist ${it / 6}", "Album $it", if (it < 12) "Rock" else "Jazz") }
+        val plan = HomeShelves.plan(songs, songs.take(5), emptyList(), day1, tileCount = 4)
+        val updated = HomeShelves.withRecent(plan, listOf(songs[20]) + songs.take(5))
+
+        assertEquals(listOf("s20", "s0", "s1", "s2", "s3", "s4"), updated.shelves.first().songs.map { it.unique_id })
+        assertEquals(1, updated.shelves.count { it.title == HomeShelves.RECENT_TITLE })
+        assertEquals(plan.shelves.drop(1), updated.shelves.drop(1))
+        assertEquals(plan.tiles, updated.tiles)
+    }
 }

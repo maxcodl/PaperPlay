@@ -29,6 +29,8 @@ internal class SinkRole(tail: Boolean = false) {
     @Volatile var handlesTap = false
     /** Makes this player's USB sink the one the USB code drives; set by [TapRenderersFactory] when it built one. */
     @Volatile var makeUsbCurrent: (() -> Unit)? = null
+    /** The Android track this player plays through, kept so its queue can be shortened (see [trackQueueFrames]). */
+    @Volatile var track: java.lang.ref.WeakReference<android.media.AudioTrack>? = null
 
     fun becomeTail() { tail = true }
 
@@ -43,6 +45,15 @@ internal class SinkRole(tail: Boolean = false) {
         AudioTap.reset()
     }
 }
+
+internal const val ON_SCREEN_TRACK_MS = 600
+
+/**
+ * How many frames may wait in the Android track. Some phones give it four seconds, and what waits there has already been through the
+ * equalizer, so a change was heard that late. On screen it is kept short; in the background the whole track rides out a sleeping phone.
+ */
+internal fun trackQueueFrames(rate: Int, capacity: Int, onScreen: Boolean): Int =
+    if (onScreen) minOf(capacity, (rate.toLong() * ON_SCREEN_TRACK_MS / 1000).toInt()) else capacity
 
 /**
  * Wraps the real sink: converts PCM to float, runs the Rust equalizer ([PlaybackCore.eqGains]) and hands float on.
@@ -99,6 +110,7 @@ internal class EngineAudioSink(
 
     override fun configure(config: AudioSink.AudioSinkConfig) {
         freeEngine()
+        queueTrack = null
         role.handlesTap = true
         if (!tail) PlaybackCore.engineSinkHandlesTap = true
         lastPtsUs = C.TIME_UNSET
@@ -106,7 +118,9 @@ internal class EngineAudioSink(
         val f = config.format
         val e = f.pcmEncoding
         val disabledByDevOption = forceInactive || PlaybackCore.sinkChainMode.isNoDsp
-        active = !disabledByDevOption && !PlaybackCore.usbActive && !PlaybackCore.usbExclusiveMode &&
+        // Bit-perfect switched on is not enough to leave the engine out: with no DAC playing, this path is all there is and the
+        // equalizer has to work on it. Only a DAC that is really driven directly (usbActive) goes without.
+        active = !disabledByDevOption && !PlaybackCore.usbActive &&
             EngineNative.available && f.sampleMimeType == MimeTypes.AUDIO_RAW &&
             (e == C.ENCODING_PCM_16BIT || e == C.ENCODING_PCM_24BIT || e == C.ENCODING_PCM_32BIT || e == C.ENCODING_PCM_FLOAT)
         role.engineActive = active
@@ -143,7 +157,23 @@ internal class EngineAudioSink(
         )
     }
 
+    private var queueTrack: android.media.AudioTrack? = null
+    private var queueFrames = 0
+
+    private fun fitTrackQueue() {
+        val track = role.track?.get() ?: return
+        if (track.state != android.media.AudioTrack.STATE_INITIALIZED) return
+        val onScreen = PlaybackCore.onScreen
+        val want = trackQueueFrames(track.sampleRate, track.bufferCapacityInFrames, onScreen)
+        if (track === queueTrack && want == queueFrames) return
+        queueTrack = track
+        queueFrames = want
+        val got = track.setBufferSizeInFrames(want)
+        PlayLog.log("engine", "track queue $got of ${track.bufferCapacityInFrames} frames, on screen $onScreen")
+    }
+
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (!PlaybackCore.usbActive) fitTrackQueue()
         if (!active || PlaybackCore.usbActive) {
             val posBefore = buffer.position()
             val before = buffer.remaining()
@@ -636,6 +666,10 @@ internal fun buildUpstreamNormalAudioSink(
         // so AudioTrack PlaybackParams is required for non-1.0x playback speed and speed-bypass return.
         .setEnableAudioTrackPlaybackParams(true)
         .setAudioProcessors(arrayOf(TapProcessor()))
+        .setAudioTrackProvider { config, attributes, sessionId, ctx ->
+            DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, sessionId, ctx)
+                .also { role.track = java.lang.ref.WeakReference(it) }
+        }
         .build()
     return EngineAudioSink(defaultSink, role = role)
 }

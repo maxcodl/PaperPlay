@@ -1399,6 +1399,9 @@ class CoreBackend(val services: AppServices) : PlayerControls {
     val pendingUsbDiscoveryHint: StateFlow<io.max.paperplay.player.usb.DiscoveredUsbDacHint?>
         get() = services.playback.dacController?.pendingDiscoveryHint ?: noUsbDiscoveryHint
 
+    private val noReplug = MutableStateFlow(false)
+    val dacReplugNeeded: StateFlow<Boolean> get() = services.playback.dacController?.replugNeeded ?: noReplug
+
     fun dismissUsbDiscoveryHint(vidPid: String) {
         services.playback.dacController?.dismissDiscoveryHint(vidPid)
     }
@@ -1868,8 +1871,8 @@ class CoreBackend(val services: AppServices) : PlayerControls {
             saveHome(plan, mixes)
         }
 
-    private val homeLive: Flow<HomeUi> = combine(repo.allSongs(), homePlan, services.offline) { songs, state, off ->
-        val plan = state.plan ?: return@combine HomeUi()
+    private val homeLive: Flow<HomeUi> = combine(repo.allSongs(), homePlan, services.offline, repo.recents(30)) { songs, state, off, recent ->
+        val plan = HomeShelves.withRecent(state.plan ?: return@combine HomeUi(), recent)
         val freshById = songs.associateBy { it.unique_id }
         val page = buildHomeUi(plan, state.mixes) { freshById[it.unique_id] ?: it }
         // Offline, the day's plan stays as it is (it is saved); only what can play is shown of it.
@@ -2774,16 +2777,12 @@ class CoreBackend(val services: AppServices) : PlayerControls {
                 if (first) {
                     first = false
                     systemVolume = true
-                    // The engine plays at full level; the system volume is the only one (except when USB exclusive is active).
-                    val isUsb = usbExclusiveMode.value && (usbExclusiveStatus.value?.isConnected == true)
-                    if (playerStarted.value && !isUsb) player.setVolume(1f)
+                    // The engine plays at full level; the system volume is the only one, also with a DAC driven directly. Handing it to the
+                    // player too counted it twice as soon as Bit-perfect was off (step 4 of 16 came out 12 dB too quiet).
+                    if (playerStarted.value) player.setVolume(1f)
                 }
                 if (kotlin.math.abs(level - volume.value) > 0.004f) {
                     volume.value = level
-                    val isUsb = usbExclusiveMode.value && (usbExclusiveStatus.value?.isConnected == true)
-                    if (playerStarted.value && isUsb) {
-                        player.setVolume(level)
-                    }
                 }
                 if ((!io.max.paperplay.ui.AppForegroundState.isVisible && !io.max.paperplay.ui.AppForegroundState.isMiniVisible) || !playbackMeta.value.playing) {
                     activeFlow.first { it }

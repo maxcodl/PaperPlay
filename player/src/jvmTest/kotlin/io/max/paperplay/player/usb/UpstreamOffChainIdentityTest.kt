@@ -26,6 +26,21 @@ class UpstreamOffChainIdentityTest {
     }
 
     @Test
+    fun `equalizer engine stays on with bit-perfect switched on but no DAC playing`() {
+        val tapSrc = findRepoFile("player/src/androidMain/kotlin/io/max/paperplay/player/TapProcessor.kt").readText()
+        val condition = tapSrc.substringAfter("internal class EngineAudioSink(").substringAfter("active = !disabledByDevOption").substringBefore("role.engineActive")
+        assertTrue(condition.contains("!PlaybackCore.usbActive"), "The engine must stay out of a direct DAC stream")
+        assertFalse(condition.contains("usbExclusiveMode"), "The switch alone must not silence the equalizer on speaker, wired or Bluetooth")
+    }
+
+    @Test
+    fun `DAC is let go before Android plays a format it has no setting for`() {
+        val sinkSrc = findRepoFile("player/src/androidMain/kotlin/io/max/paperplay/player/usb/UnifiedUsbAudioSink.kt").readText()
+        val branch = sinkSrc.substringAfter("if (alt == null) {").substringBefore("super.configure(config)")
+        assertTrue(branch.contains("closeCoarseAndNotify()"), "A session left open keeps the DAC claimed, so Android's output cannot reach it")
+    }
+
+    @Test
     fun `AndroidPlayerEngine never claims bitPerfect on built-in speaker or unverified mixer`() {
         val engineSrc = findRepoFile("player/src/androidMain/kotlin/io/max/paperplay/player/AndroidPlayerEngine.kt").readText()
         assertFalse(

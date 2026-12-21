@@ -62,6 +62,15 @@ object UsbVolumeCurve {
     }
 
     /**
+     * The level Android itself uses at this step when that is quieter, so switching Bit-perfect on is no jump in loudness.
+     * Kept 1 dB per step above the DAC's lowest setting, which can be plain silence (KZ C04: -50 dB, while Android's step 3 is -51 dB).
+     */
+    fun matchAndroid(curveDb: Float, androidDb: Float?, index: Int, dacMinDb: Float): Float {
+        val matched = if (androidDb == null || !androidDb.isFinite()) curveDb else minOf(curveDb, androidDb)
+        return maxOf(matched, minOf(dacMinDb + index, 0f))
+    }
+
+    /**
      * Converts a volume in dB to UAC 1.0 / 2.0 raw short (units of 1/256 dB).
      */
     fun dbToRaw(

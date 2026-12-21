@@ -117,7 +117,12 @@ class UnifiedUsbDacManager(private val context: Context) {
         ops = systemOps,
         scheduler = scheduler,
         initialMode = io.max.paperplay.player.PlatformBitPerfectPrefs.load(),
+        systemNeedsReplug = isMediaTek(),
     )
+
+    private fun isMediaTek(): Boolean =
+        if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER.equals("Mediatek", ignoreCase = true)
+        else Build.HARDWARE.startsWith("mt", ignoreCase = true)
 
     val status: StateFlow<BitPerfectStatus> get() = coordinator.status
     val pendingHint: StateFlow<DiscoveredUsbDacHint?> get() = coordinator.pendingHint
