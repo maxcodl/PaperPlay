@@ -868,7 +868,7 @@ elease` must say Java 25 and the setup exe must start.
 - [ ] Check on the PC: the engine row in Settings shows "Playing with mpv/VLC" and the restart hint after a flip; the bit-perfect button is greyed with the reason on Bluetooth and on the VLC fallback.
 - [ ] Check the next release build: the `Get libmpv` step passes and the installer holds `resources\mpv\windows\libmpv-2.dll` (the 17 Dec installer lacked it, so VLC played).
 - [ ] VLC fallback resampling (speex q10) is unmeasured; a headless capture through libvlc's callback output gave garbage, try a WASAPI loopback recording.
-- [ ] Recommender "skipped" cutoff is still 30 s while Recently played is 20 s (`Mixes.kt`, `PlayEvents.kt`); align them if a 20-30 s listen should not count as a skip.
+- [x] Recommender "skipped" cutoff stays 30 s while Recently played is 20 s (decided 18 Dec: a skip is a different signal from history); a 20-30 s listen is both.
 - [ ] CI run 146 on `main`: every build job passed, "Publish release" failed at "Release notes and checksums" (log needed from GitHub).
 - [ ] `RecommenderTest.replay_learns_better_than_a_coin` fails every time (another session's uncommitted recs work, not covers).
 - [ ] Phone and PC library gap: after both scans, compare song counts; clear the deletion record first if the phone is lower.
@@ -1189,3 +1189,17 @@ Built (checkpoints B to D, 1 Dec; not tried on devices yet):
 - [~] Snow on the PC: the same snow lies on the top edge of the desktop player bar, the sidebar and the page panel (`snowCap` in `DesktopShell.kt` and `Shell.kt`). When a panel changes width (the sidebar opening or closing) the snow is carried across by its share of the width instead of starting over (`SnowLedge.resized`). `ChristmasTest.snowLiesOnThePcPanelsOnlyWhileOn`, `SnowLedgeTest.snowKeepsItsShapeWhenTheEdgeResizes`. Bars start with three minutes of snow lying (at half a minute it was a 3 px line on a 1920x1080 PC at 150 %, rendered); starting costs 3 to 16 ms per bar on the JVM here, not measured on the phone. Not seen on the PC.
 - [~] One switch ends the season: `paperplay.christmas` in `gradle.properties` is written into `CHRISTMAS_SEASON` (`ui/build.gradle.kts`, task `writeSeason`); false turns off the theme, snow, greeting and Christmas card whatever the Settings choice, and hides the Settings switch. Season tests run only while it is true; `ChristmasTest.seasonOverTurnsEverythingOff` runs when it is false (both checked with `-Ppaperplay.christmas=false`).
 - [~] Christmas icons: while `paperplay.christmas` is true the launcher icon (`mipmap/ic_launcher_christmas`, chosen through the manifest placeholder `appIcon`) and the PC icon (`desktopApp/icons/christmas`: window, installer, Linux package) wear a Santa cap on the play arrow; the themed one-colour icon has it too. The PC icon keeps the plain badge at 40 px and smaller, where the cap is a smudge. false brings back `desktopApp/icons/plain` and `mipmap/ic_launcher`. PC resources checked both ways; Android not built here (CI). Not seen on the phone or the PC.
+
+### Phone sound, EQ and snow (21 Dec)
+- [x] Bit-perfect on the phone: no freeze after switching it on while paused, no loud burst, sound at low volume, the same loudness on and off, and a message when the DAC must be replugged.
+- [x] Normal sound was far too quiet: the app applied the system volume a second time on its own track.
+- [x] An equalizer change is heard in under a second: 0.6 s of sound is queued while the app is on screen, the whole track in the background.
+- [x] Deep Bass and Vocal Clarity can be heard; the automatic preamp had cancelled Deep Bass.
+- [x] Songs shown as 0:00 are matched to imported Spotify lists by full title and artist, and their length is read while charging.
+- [x] Snow moves smoothly, lies in the full player, and the pile grows from the flakes that fall on it.
+- [x] Equalizer with Bit-perfect on through a DAC, by ear. It stays on when Bit-perfect is switched on ("Allow EQ in USB Exclusive Mode", on by default) and the page then says "USB Direct + EQ", not "USB Bit-Perfect".
+- [ ] Amount of foreground snow: the owner decides.
+- [ ] A song played on the PC shows in Recently played on the phone without leaving Home.
+- [ ] White blocks near the snow on the PC (`Band.kt`): check in the real app.
+- [ ] PC speed and memory with the real library, then what the bots and the account cost in memory.
+- [ ] Undo for a deleted equalizer band: the bin sits beside the band switch and deletes at once.
