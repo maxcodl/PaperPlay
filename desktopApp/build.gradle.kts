@@ -157,7 +157,9 @@ compose.desktop {
         // Without limits the JVM grows its heap to a quarter of the machine's RAM and keeps it. Serial GC needs no extra GC threads or
         // regions, and the free-ratio flags hand unused heap back to the OS.
         // 32M was too small for the covers and blur: Skia dropped tiles and covers showed grey blocks.
-        jvmArgs += listOf("-Xms32m", "-Xmx448m", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-Xss512k", "-XX:MaxDirectMemorySize=128m", "-XX:ReservedCodeCacheSize=64m", "-XX:MaxMetaspaceSize=160m", "-Xshare:auto", "-Dpaperplay.version=${rootProject.extra["appVersion"]}", "-Dskiko.gpu.resourceCacheLimit=128M")
+        // -ShrinkHeapInSteps: the one collection when the window is hidden gives the heap back at once; by default it takes four.
+        // TieredStopAtLevel=1: only the quick compiler. The first scroll of a page has far fewer slow frames, as code is ready sooner.
+        jvmArgs += listOf("-Xms32m", "-Xmx448m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps", "-Xss512k", "-XX:MaxDirectMemorySize=128m", "-XX:ReservedCodeCacheSize=64m", "-XX:MaxMetaspaceSize=160m", "-Xshare:auto", "-Dpaperplay.version=${rootProject.extra["appVersion"]}", "-Dskiko.gpu.resourceCacheLimit=128M")
         buildTypes.release.proguard {
             isEnabled.set(true)
             obfuscate.set(false)
