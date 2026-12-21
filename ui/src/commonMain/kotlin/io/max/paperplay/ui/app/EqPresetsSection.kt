@@ -50,7 +50,6 @@ internal fun EqPresetsSection(
     eqOutput: String?,
     outputInfo: OutputInfo?,
     eqDeviceAssigned: Boolean,
-    allowEqInUsb: Boolean,
     listState: LazyListState,
     bottomPadding: Dp,
     onToggleAssignDevice: () -> Unit,
@@ -96,16 +95,6 @@ internal fun EqPresetsSection(
                             Text("Assign", maxLines = 1)
                         }
                     }
-                }
-                if (isPhone) {
-                    RowDivider()
-                    SwitchRow(
-                        title = "Allow EQ in USB exclusive mode",
-                        checked = allowEqInUsb,
-                        onChange = backend::setAllowEqInUsbExclusive,
-                        icon = Icons.Rounded.Usb,
-                        subtitle = "Keeps native sample rate and bit depth via direct USB output while running 64-bit EQ with TPDF dither. Off enforces strict bit-perfect bypass.",
-                    )
                 }
             }
         }

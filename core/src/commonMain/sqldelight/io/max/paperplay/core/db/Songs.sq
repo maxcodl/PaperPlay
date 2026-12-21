@@ -141,7 +141,7 @@ idsNeedingCovers:
 SELECT unique_id FROM songs WHERE cover_path IS NULL ORDER BY date DESC;
 
 idsNeedingUpgrade:
-SELECT unique_id FROM songs WHERE cover_path IS NOT NULL AND (release_id IS NOT NULL OR cover_url IS NOT NULL)
+SELECT unique_id FROM songs WHERE cover_path IS NOT NULL
   AND cover_hi_res = 0 AND cover_at = 0 AND user_edited = 0;
 
 updateSongCover:

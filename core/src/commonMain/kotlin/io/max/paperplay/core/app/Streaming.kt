@@ -231,8 +231,8 @@ class TdStreamSource(
     }
 
     /** Stops any active download for non-pinned songs. Partial bytes stay on disk. */
-    suspend fun cancel() {
-        if (whole) return
+    suspend fun cancel(evenWhole: Boolean = false) {
+        if (whole && !evenWhole) return
         paused = true
         requestedUntil = 0L
         if (fileId == 0 || completed || song.pinned) return
@@ -321,7 +321,7 @@ class TdStreamSource(
                 throw TdError(0, "Download stalled. Check your connection.")
             }
             val before = progressTick
-            withTimeoutOrNull(1000.milliseconds) { progress.receive() }
+            withTimeoutOrNull(250.milliseconds) { progress.receive() }
             if (progressTick != before) progressAt = TimeSource.Monotonic.markNow()
             if (!completed && !paused && !active) {
                 requestWindow(offset, length, READ_PRIORITY)
@@ -503,7 +503,13 @@ class TrackResolver(
         val stale = sources.value.filterKeys { it !in keep }
         if (stale.isNotEmpty()) {
             sources.update { it - stale.keys }
-            stale.values.forEach { it.cancel() }
+            stale.values.forEach { it.cancel(evenWhole = true) }
+        }
+        // The chosen song gets the whole connection. The song skipped away from went on in full and shared it: on 22 Dec a song waited 20 s for
+        // its first byte while the 38 MB left of the one before came down. The others go on once this one is done ([awaitPlayingDone]).
+        if (current != null) {
+            playingId = current.unique_id
+            sources.value.filterKeys { it != current.unique_id }.values.forEach { it.cancel(evenWhole = true) }
         }
         if (!playing) pauseAll()
     }

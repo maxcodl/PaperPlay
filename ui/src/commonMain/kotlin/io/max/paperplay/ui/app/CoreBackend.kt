@@ -199,6 +199,9 @@ data class LyricsChoiceUi(
     val source: String = label.substringBefore(',').trim(),
 )
 
+/** NetEase translates into Chinese only, so its translations are offered only where the device's language is Chinese. */
+private val readsChinese get() = java.util.Locale.getDefault().language == "zh"
+
 /** Optional romanized and translated LRC tracks associated with a song's lyrics. */
 data class LyricsSecondaryUi(val romanized: String? = null, val translation: String? = null)
 
@@ -782,7 +785,7 @@ class CoreBackend(val services: AppServices) : PlayerControls {
         }.getOrDefault(emptyList())
         return found.map { c ->
             val lines = io.max.paperplay.core.metadata.parseLrc(c.text).map { it.text }.ifEmpty { c.text.lines() }.map { it.trim() }.filter { it.isNotEmpty() }
-            LyricsChoiceUi(c.label, lines.take(2).joinToString("\n"), c.text, c.romanized, c.translation, c.source)
+            LyricsChoiceUi(c.label, lines.take(2).joinToString("\n"), c.text, c.romanized, c.translation.takeIf { readsChinese }, c.source)
         }
     }
 
@@ -794,8 +797,9 @@ class CoreBackend(val services: AppServices) : PlayerControls {
                 http, song.title, song.artist, song.album, song.duration_sec.toInt(),
             )
         }.getOrNull() ?: return null
-        if (bundle.romanized == null && bundle.translation == null) return null
-        return LyricsSecondaryUi(bundle.romanized, bundle.translation)
+        val translation = bundle.translation.takeIf { readsChinese }
+        if (bundle.romanized == null && translation == null) return null
+        return LyricsSecondaryUi(bundle.romanized, translation)
     }
 
     override fun chooseLyrics(songId: String, text: String?) {
@@ -2716,6 +2720,26 @@ class CoreBackend(val services: AppServices) : PlayerControls {
             list.map { it.copy(album = "", release_id = null, cover_url = null, cover_path = null, metadata_source = null, enrich_state = io.max.paperplay.core.library.EnrichState.PENDING) },
         )
         return list.size
+    }
+
+    private var coverRepair: kotlinx.coroutines.Job? = null
+
+    /** See [io.max.paperplay.core.app.CoverService.repairSwapped]; goes on when the page is left. */
+    fun repairSwappedCovers(onStatus: (String) -> Unit) {
+        if (coverRepair?.isActive == true) return
+        onStatus("Comparing covers with Telegram")
+        coverRepair = scope.launch(Dispatchers.IO) {
+            val text = runCatching {
+                val (found, compared) = services.covers.repairSwapped { done, all -> onStatus("Comparing covers with Telegram: $done of $all") }
+                when {
+                    compared == 0 -> "No cover could be compared. Is Telegram connected?"
+                    found == 0 -> "Compared $compared covers: all show the right picture"
+                    else -> "Compared $compared covers: $found show another picture and are being replaced in the background"
+                }
+            }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; "Could not compare the covers: ${it.message}" }
+            addLog("Covers", text)
+            onStatus(text)
+        }
     }
 
     /** Forgets which songs were deleted, so they are no longer removed from or kept out of the other devices. Returns how many entries went. */

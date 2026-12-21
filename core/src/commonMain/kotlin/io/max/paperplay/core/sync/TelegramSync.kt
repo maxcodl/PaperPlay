@@ -125,7 +125,7 @@ enum class PublishResult { Sent, Unchanged, Deferred, Failed, Off }
  * [Snapshot] and applies the newest file of every other device with the same pure merge LAN sync uses.
  *
  * Timers and battery: nothing runs while nothing changes. A local change starts one 10 minute wait (later changes join it, they do not
- * restart it), so at most six uploads an hour while the library changes all the time (plays), and none when the content hash is the
+ * restart it, and leaving the app does not send more often), so at most six uploads an hour while the library changes all the time (plays), and none when the content hash is the
  * same. Pulls only follow events (start, foreground, Sync now, a new post in the channel, gathered over 5 s). A failure waits 1, 2, 4 ...
  * up to 60 minutes before the next automatic try and writes nothing.
  */
@@ -216,8 +216,9 @@ class TelegramSync(
     fun onForeground(foreground: Boolean) {
         if (!enabled) return
         if (foreground) scope.launch { auto { pullLocked() } }
-        // Going to the background publishes now instead of after the wait: the app may not run again for hours.
-        else if (publishJob?.isActive == true) { publishJob?.cancel(); publishJob = scope.launch { auto { publishLocked() } } }
+        // Going to the background publishes now instead of after the wait: the app may not run again for hours. Not more often than the wait
+        // itself: switching between apps sent the whole library (3 MB) every minute or two on 22 Dec.
+        else if (publishJob?.isActive == true && clock() - (settings.get(TgSyncKeys.LAST_PUBLISH)?.toLongOrNull() ?: 0L) >= DEBOUNCE_MS) { publishJob?.cancel(); publishJob = scope.launch { auto { publishLocked() } } }
     }
 
     /** The library changed here. */

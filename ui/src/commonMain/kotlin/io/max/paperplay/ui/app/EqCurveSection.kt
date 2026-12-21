@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.max.paperplay.ui.isPhone
 import io.max.paperplay.player.BitPerfectStatus
 import io.max.paperplay.player.NativeEqMath
 import io.max.paperplay.player.OutputInfo
@@ -138,7 +139,7 @@ internal fun EqCurveSection(
             ) {
                 AppIcon(Icons.Rounded.ChevronRight, "Browse presets")
             }
-            if (backend.hasBass) {
+            if (backend.hasBass && !isPhone) {
                 RowDivider()
                 BitPerfectRow(backend)
             }

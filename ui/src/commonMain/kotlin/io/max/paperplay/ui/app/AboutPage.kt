@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NewReleases
@@ -69,7 +70,7 @@ private const val REPO = "https://github.com/maxcodl/PaperPlay"
 
 /** Settings > About: the app and its update status with one button, three update choices, and the project links. */
 @Composable
-internal fun AboutPage(backend: CoreBackend, onOpenChangelog: () -> Unit = {}) {
+internal fun AboutPage(backend: CoreBackend, onOpenChangelog: () -> Unit = {}, onOpenDeveloper: () -> Unit = {}) {
     val updates = backend.services.updates
     val uri = LocalUriHandler.current
     val devUnlocked by backend.devOptionsUnlocked.collectAsState()
@@ -89,6 +90,7 @@ internal fun AboutPage(backend: CoreBackend, onOpenChangelog: () -> Unit = {}) {
     NavRow("Change log", "What changed in every release", Icons.Rounded.History, onClick = onOpenChangelog)
     SettingsRow("Source code", icon = Icons.Rounded.Code, subtitle = "github.com/maxcodl/PaperPlay", onClick = { uri.openUri(REPO) })
     SettingsRow("Releases", icon = Icons.Rounded.SystemUpdate, subtitle = "Downloads and assets on GitHub", onClick = { uri.openUri("$REPO/releases") })
+    if (devUnlocked && io.max.paperplay.ui.isPhone) NavRow("Developer", "Tests and experimental options", Icons.Rounded.Build, onClick = onOpenDeveloper)
     MadeBy()
 }
 

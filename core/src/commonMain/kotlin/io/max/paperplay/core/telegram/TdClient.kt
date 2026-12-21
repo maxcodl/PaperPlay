@@ -179,8 +179,21 @@ class TdClient(private val runtime: TdRuntime, private val config: TdConfig) {
         return send(request, timeout)
     }
 
+    /** What was asked in the last half minute, so a "Too Many Requests" can be traced to who used the allowance up. */
+    private val recent = ArrayDeque<Pair<kotlin.time.TimeSource.Monotonic.ValueTimeMark, String>>()
+
+    private fun noteAsked(type: String) = synchronized(recent) {
+        recent.addLast(kotlin.time.TimeSource.Monotonic.markNow() to type)
+        while (recent.size > 2_000 || recent.first().first.elapsedNow() > 30.seconds) recent.removeFirst()
+    }
+
+    private fun askedLately(): String = synchronized(recent) {
+        recent.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.joinToString { "${it.key} ${it.value}" }
+    }
+
     private suspend fun send(request: JsonObject, timeout: Duration): JsonObject {
         check(clientId >= 0) { "not started" }
+        if (request.type !in QUIET) noteAsked(request.type.orEmpty())
         val extra = nextExtra.getAndUpdate { it + 1 }
         val reply = CompletableDeferred<JsonObject>()
         pending.update { it + (extra to reply) }
@@ -196,6 +209,7 @@ class TdClient(private val runtime: TdRuntime, private val config: TdConfig) {
                 io.max.paperplay.core.app.DebugLog.log("td", "$who ${describe(request)} -> $answer (${mark.elapsedNow().inWholeMilliseconds} ms)")
             }
             if (r.type == "error") {
+                if (r["code"]!!.jsonPrimitive.int == 429) io.max.paperplay.player.PlayLog.log("td", "$who ${describe(request)} -> ${r["message"]?.jsonPrimitive?.contentOrNull}. Asked in the last 30 s: ${askedLately()}")
                 io.max.paperplay.core.app.appLog("td", "error ${r["code"]!!.jsonPrimitive.int} ${r["message"]!!.jsonPrimitive.content} for ${request["@type"]?.jsonPrimitive?.content}" + if (request["@type"]?.jsonPrimitive?.content == "sendMessage") " request=${request.toString().take(700)}" else "")
                 throw TdError(r["code"]!!.jsonPrimitive.int, r["message"]!!.jsonPrimitive.content)
             }

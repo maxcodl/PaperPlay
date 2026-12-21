@@ -1202,4 +1202,15 @@ Built (checkpoints B to D, 1 Dec; not tried on devices yet):
 - [ ] A song played on the PC shows in Recently played on the phone without leaving Home.
 - [ ] White blocks near the snow on the PC (`Band.kt`): check in the real app.
 - [ ] PC speed and memory with the real library, then what the bots and the account cost in memory.
-- [ ] Undo for a deleted equalizer band: the bin sits beside the band switch and deletes at once.
+- [~] Undo for a deleted equalizer band: a notice with Undo after the bin. Not checked by the owner.
+- [x] The DAC comes back without a replug when Bit-perfect goes off (needs Shizuku), and the volume is not left low.
+- [x] Shaking the phone clears the snow; one chip per artist; songs of an indexed chat show their own cover; "Hide repeats" hides songs of other chats that the main chat has.
+
+### Sync, covers and settings (22 Dec), written and tested, not checked by the owner
+- [~] A sync file the bot just posted is found again, so the channel keeps one file per kind (each change left another copy, covers 11 MB each).
+- [~] Leaving the app sends the library at most once in 10 minutes.
+- [~] A small cover gives way to the one inside the file while the song plays; "Repair swapped covers" in Settings > Library.
+- [~] A chosen song gets the whole connection. Open: songs stopped mid-play on 22 Dec at 01:32 to 01:36 (nothing arrived for 10 to 25 s); 2.4 GHz Wi-Fi suspected, Telegram's own limit not ruled out.
+- [~] Lyrics, queue and equalizer stay open after an app switch; settings that were shown twice are in one place; Developer page under About.
+- [~] Artist chips wrap; card text at the bottom left is not cut by the rounded corner.
+- [ ] Grey flash when coming back to the app: third attempt (the last wallpaper is kept).

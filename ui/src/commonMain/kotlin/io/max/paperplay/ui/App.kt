@@ -99,6 +99,8 @@ fun App(env: AppEnv) {
     var restoring by remember { mutableStateOf(!env.libraryExists() && !firstRun) }
     // Bumped after everything was erased, so Main starts from nothing.
     var generation by remember { mutableStateOf(0) }
+    // After a restore, an erase or a move in this window the services are new, so the ones in use are not taken as they are.
+    var replaced by remember { mutableStateOf(false) }
     androidx.compose.runtime.CompositionLocalProvider(LocalAppEnv provides env) { PaperPlayTheme { Box(Modifier.fillMaxSize()) {
         if (restoring) {
             io.max.paperplay.ui.app.WindowTint(MaterialTheme.colorScheme.background)
@@ -110,7 +112,10 @@ fun App(env: AppEnv) {
             )
         } else {
             androidx.compose.runtime.key(generation) {
-                Main(env, firstRun, onTourDone = { firstRun = false }, onRestore = { restoring = true }, onErased = { firstRun = true; generation++ }, onRestarted = { generation++ })
+                Main(
+                    env, firstRun, reuse = !replaced, onTourDone = { firstRun = false }, onRestore = { replaced = true; restoring = true },
+                    onErased = { replaced = true; firstRun = true; generation++ }, onRestarted = { replaced = true; generation++ },
+                )
             }
         }
         // The desktop window's own caption buttons, over every screen; nothing on the phone.
@@ -125,10 +130,11 @@ fun App(env: AppEnv) {
 private val backends = io.max.paperplay.ui.logic.OnePerOwner<io.max.paperplay.core.app.AppServices, CoreBackend>()
 
 @Composable
-private fun Main(env: AppEnv, firstRun: Boolean, onTourDone: () -> Unit, onRestore: () -> Unit, onErased: () -> Unit, onRestarted: () -> Unit) {
+private fun Main(env: AppEnv, firstRun: Boolean, reuse: Boolean, onTourDone: () -> Unit, onRestore: () -> Unit, onErased: () -> Unit, onRestarted: () -> Unit) {
     var closing by remember { mutableStateOf(false) }
     // The database, services and backend are built off the UI thread; a blank themed screen shows meanwhile.
-    val built by produceState<CoreBackend?>(null) {
+    // When only the screen is new (Android dropped it while another app was in front), the running backend is there at once.
+    val built by produceState<CoreBackend?>(remember { if (reuse) backends.current { it.alive } else null }) {
         val b = withContext(Dispatchers.Default) {
             // A restore or an erase started before this window was opened finishes first.
             io.max.paperplay.ui.logic.LifeWork.app.idle()

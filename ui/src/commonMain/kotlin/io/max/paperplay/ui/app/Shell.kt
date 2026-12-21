@@ -208,8 +208,8 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
             else -> { tab = 0; page = "home" }
         }
     }
-    var showEqFullScreen by remember { mutableStateOf(false) }
-    var showLyricsFullScreen by remember { mutableStateOf(false) }
+    var showEqFullScreen by rememberSaveable { mutableStateOf(false) }
+    var showLyricsFullScreen by rememberSaveable { mutableStateOf(false) }
     var runMotionHarness by remember { mutableStateOf(false) }
     LaunchedEffect(pb.current == null) {
         if (pb.current == null) {

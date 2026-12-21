@@ -71,14 +71,13 @@ private fun db(v: Float): String {
 
 private fun hz(f: Int) = if (f >= 1000) "${f / 1000}k" else "$f"
 
-/** Phone engine extras below the equalizer: stereo width and the listening check (exact level, compare with original). */
+/** Phone engine extras below the equalizer: stereo width and the exact level. */
 @Composable
 internal fun EngineExtras(backend: PlayerControls) {
     val phone = io.max.paperplay.ui.isPhone
     // The PC engine has stereo width and crossfeed only; the rest of this page is the phone engine's.
     if (!phone && !backend.hasBass) return
     val exact by backend.eqExact.collectAsState()
-    val dry by backend.eqDry.collectAsState()
     val width by backend.eqWidth.collectAsState()
     val on by backend.eqOn.collectAsState()
     val earphone by backend.eqEarphone.collectAsState()
@@ -162,14 +161,6 @@ internal fun EngineExtras(backend: PlayerControls) {
             } else {
                 "Keeps the music loud; big bass boosts are heard a little smaller than drawn"
             },
-        )
-        RowDivider()
-        SwitchRow(
-            title = "Compare with original",
-            checked = dry,
-            onChange = backend::setEqDry,
-            icon = Icons.Rounded.CompareArrows,
-            subtitle = "Plays the untouched sound at the same loudness, so only the tuning differs",
         )
     }
 }

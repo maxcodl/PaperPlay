@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Cubic
 import androidx.graphics.shapes.Morph
+import io.max.paperplay.ui.isPhone
 import io.max.paperplay.core.update.UpdateService
 import io.max.paperplay.core.update.UpdateState
 import io.max.paperplay.ui.StaticLogo
@@ -274,13 +275,16 @@ internal fun AndroidProfileScreen(
                     icon = Icons.Rounded.Forum,
                     onClick = { onSettings("channels") },
                 )
-                ProfileRowDivider(modern)
-                ProfileIconRow(
-                    title = "Duplicates",
-                    subtitle = "Find repeated songs and remove extras",
-                    icon = Icons.Rounded.ContentCopy,
-                    onClick = { onSettings("dupes") },
-                )
+                // On the phone these are in Settings only, so each option has one place.
+                if (!isPhone) {
+                    ProfileRowDivider(modern)
+                    ProfileIconRow(
+                        title = "Duplicates",
+                        subtitle = "Find repeated songs and remove extras",
+                        icon = Icons.Rounded.ContentCopy,
+                        onClick = { onSettings("dupes") },
+                    )
+                }
                 ProfileRowDivider(modern)
                 ProfileIconRow(
                     title = "Song info left",
@@ -352,7 +356,7 @@ internal fun AndroidProfileScreen(
                     // Lines the first card up with the identity card beside it.
                     Spacer(Modifier.height(56.dp))
                     library()
-                    devices()
+                    if (!isPhone) devices()
                     if (updates != null) about() else madeBy()
                 }
             }
@@ -366,7 +370,7 @@ internal fun AndroidProfileScreen(
             if (backend != null) item(key = "profile_stats", contentType = "stats") { statsBlock() }
             item(key = "profile_quick_actions", contentType = "quick_actions") { quick() }
             item(key = "profile_library_tools", contentType = "section") { library() }
-            item(key = "profile_devices_storage", contentType = "section") { devices() }
+            if (!isPhone) item(key = "profile_devices_storage", contentType = "section") { devices() }
             if (updates != null) item(key = "profile_about", contentType = "about") { about() }
             else item(key = "profile_made_by", contentType = "footer") { madeBy() }
         }

@@ -4,6 +4,7 @@ import io.max.paperplay.core.app.Keys
 import io.max.paperplay.core.app.SecretStore
 import io.max.paperplay.core.app.Settings
 import io.max.paperplay.core.app.long
+import io.max.paperplay.core.app.miniCover
 import io.max.paperplay.core.app.obj
 import io.max.paperplay.core.app.readRange
 import io.max.paperplay.core.app.songFromMessage
@@ -321,13 +322,6 @@ class UserSession(
             }
         }
         return out
-    }
-
-    /** The tiny cover Telegram puts inside an audio post (a JPEG of about 40 px), or null. Part of the message: no download. */
-    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-    private fun miniCover(msg: JsonObject): ByteArray? {
-        val data = msg.obj("content")?.obj("audio")?.obj("album_cover_minithumbnail")?.str("data") ?: return null
-        return runCatching { kotlin.io.encoding.Base64.decode(data) }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     override suspend fun postThumb(chatId: Long, messageId: Long): ByteArray? = try {

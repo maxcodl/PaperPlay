@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -511,38 +510,50 @@ private fun ModernPhoneBody(
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             color = palette.onPlayer,
                         )
-                        // One line: the artist chip gives way (its name scrolls) so a long badge ("Dolby Atmos") never drops to a second line.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // One chip per artist, guests named in the title too; each opens that artist's page. The row scrolls when they do not fit.
-                            val openDetail = LocalOpenDetail.current
-                            val names = remember(song.artist, song.title) { creditArtists(song.artist, song.title).ifEmpty { listOf(song.artist) } }
-                            Row(
-                                Modifier.weight(1f, fill = false).horizontalScroll(remember(names) { androidx.compose.foundation.ScrollState(0) }),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                for (n in names) GlassChip(
-                                    modifier = Modifier.widthIn(max = 170.dp),
-                                    onClick = if (openDetail == null || n.isBlank()) null else ({ openDetail(Detail.Artist(n)) }),
-                                ) {
-                                    Text(
-                                        text = n,
-                                        modifier = Modifier.basicMarquee(),
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.onPlayer,
-                                    )
-                                }
+                        // One chip per artist, guests named in the title too; each opens that artist's page.
+                        val openDetail = LocalOpenDetail.current
+                        val names = remember(song.artist, song.title) { creditArtists(song.artist, song.title).ifEmpty { listOf(song.artist) } }
+                        val artistChip: @Composable (String, Modifier) -> Unit = { n, m ->
+                            GlassChip(modifier = m, onClick = if (openDetail == null || n.isBlank()) null else ({ openDetail(Detail.Artist(n)) })) {
+                                Text(
+                                    text = n,
+                                    modifier = Modifier.basicMarquee(),
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.onPlayer,
+                                )
                             }
+                        }
+                        val quality: @Composable () -> Unit = {
                             if (interactive) {
                                 QualityBadgesRow(
                                     badges = badges,
                                     onClick = onOpenOutputInfo,
                                     modifier = Modifier.graphicsLayer { alpha = stage1Alpha },
                                 )
+                            }
+                        }
+                        if (names.size > 1) {
+                            // Chips that do not fit go on the next line, so none is cut off at the edge.
+                            androidx.compose.foundation.layout.FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                maxLines = if (short) 2 else 3,
+                            ) {
+                                for (n in names) artistChip(n, Modifier.widthIn(max = 170.dp))
+                                quality()
+                            }
+                        } else {
+                            // One line: the artist chip gives way (its name scrolls) so a long badge ("Dolby Atmos") never drops to a second line.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                artistChip(names.first(), Modifier.weight(1f, fill = false))
+                                quality()
                             }
                         }
                     }

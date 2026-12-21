@@ -1112,7 +1112,8 @@ class PlaybackController(
             gate.withLock {
                 val changed = HashMap<String, Song>()
                 for (e in entries) {
-                    val now = rows[e.song.unique_id] ?: continue
+                    // A song just added has no cover of its own yet: the one it is playing with stays until it does.
+                    val now = rows[e.song.unique_id]?.let { it.copy(cover_path = it.cover_path ?: e.song.cover_path) } ?: continue
                     if (now.title != e.song.title || now.artist != e.song.artist || now.album != e.song.album || now.cover_path != e.song.cover_path) changed[now.unique_id] = now
                 }
                 if (changed.isEmpty()) return@withLock

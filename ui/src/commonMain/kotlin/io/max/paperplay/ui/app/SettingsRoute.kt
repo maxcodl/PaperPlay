@@ -23,6 +23,8 @@ internal enum class SettingsRoute(val id: String) {
     Eq("eq"),
     UsbAudio("usb_audio"),
     UsbProbe("usb_probe"),
+    Developer("developer"),
+    Offline("offline"),
     MotionLab("motion_lab"),
     Devices("devices"),
     Storage("storage"),

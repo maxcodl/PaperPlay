@@ -173,6 +173,13 @@ internal fun fileOfMessage(message: JsonObject): JsonObject? {
     return payload.obj("audio") ?: payload.obj("document")
 }
 
+/** The tiny cover Telegram puts inside an audio post (a JPEG of about 40 px), or null. Part of the message: no download. */
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+internal fun miniCover(msg: JsonObject): ByteArray? {
+    val data = msg.obj("content")?.obj("audio")?.obj("album_cover_minithumbnail")?.str("data") ?: return null
+    return runCatching { kotlin.io.encoding.Base64.decode(data) }.getOrNull()?.takeIf { it.isNotEmpty() }
+}
+
 /** The embedded cover thumbnail `file` inside an audio or document message, if any. */
 internal fun thumbFileOfMessage(message: JsonObject): JsonObject? {
     val payload = audioPayload(message.obj("content") ?: return null) ?: return null

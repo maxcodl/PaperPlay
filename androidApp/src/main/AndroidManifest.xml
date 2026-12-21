@@ -32,7 +32,7 @@
         android:label="PaperPlay"
         android:icon="${appIcon}"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.PaperPlay">
         <!-- Lets `adb shell simpleperf` profile the release build (shell only, nothing changes for users). -->
         <profileable android:shell="true" />
         <activity

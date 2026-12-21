@@ -68,6 +68,9 @@ class IndexPreview(
         return fromFile(uniqueId, path, have, needCover = !complete, read)
     }
 
+    /** The cover read from the file of a previewed song, for the song when it is added to the library. */
+    fun coverInFile(uniqueId: String): ByteArray? = CoverImages.readFile(filePicture(uniqueId))
+
     private fun filePicture(uniqueId: String) = "$dir/${uniqueId.filter { it.isLetterOrDigit() }}_file.jpg"
 
     /** Pictures of an earlier run: [seen] is empty after a restart, so [sweep] does not know them. */

@@ -24,6 +24,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -347,11 +348,12 @@ class ScannerAndCoverTest {
 
     /** The online search knows the song on another album. Its cover must not replace the one the song was posted with. */
     private var onlineAsked = 0
+    private var repaired = 0 to 0
 
-    private suspend fun coverAfterUpgrade(online: ByteArray?, thumbEdge: Int): Song {
+    private suspend fun coverAfterUpgrade(online: ByteArray?, thumbEdge: Int, inFile: ByteArray? = null, played: ByteArray? = null, wrongNow: ByteArray? = null, byHand: Boolean = false): Song {
         val dataDir = Files.createTempDirectory("pp-covers").toFile().apply { deleteOnExit() }.absolutePath
         val thumb = File("$dataDir/td_thumb.jpg").apply { writeBytes(CoverImages.shrink(bigJpeg(900, 900, seed = 1), thumbEdge, 80)!!) }
-        val audio = File("$dataDir/song.mp3")
+        val audio = File("$dataDir/song.mp3").apply { if (inFile != null) writeBytes(mp3With(inFile)) }
         val (db, repo) = newRepo()
         insertSong(db, 1, title = "Midnight City", artist = "M83", duration = 243L)
         val asked = java.util.concurrent.atomic.AtomicInteger()
@@ -380,17 +382,95 @@ class ScannerAndCoverTest {
                         put("audio", buildJsonObject { put("album_cover_thumbnail", buildJsonObject { put("file", file(91)) }); put("audio", buildJsonObject { put("id", 92) }) })
                     })
                 })
+                "getMessages" -> listOf(buildJsonObject {
+                    put("@type", "messages"); extra?.let { put("@extra", it) }
+                    put("messages", JsonArray(listOf(buildJsonObject {
+                        put("@type", "message"); put("id", 1 * MESSAGE_ID_STEP)
+                        put("content", buildJsonObject {
+                            put("@type", "messageAudio")
+                            put("audio", buildJsonObject {
+                                put("album_cover_minithumbnail", buildJsonObject { put("data", java.util.Base64.getEncoder().encodeToString(CoverImages.shrink(bigJpeg(900, 900, seed = 1), 40, 60)!!)) })
+                            })
+                        })
+                    })))
+                })
                 "downloadFile" -> listOf(file(req["file_id"]!!.jsonPrimitive.long))
                 else -> listOf(buildJsonObject { put("@type", "error"); put("code", 404); put("message", "not faked"); extra?.let { put("@extra", it) } })
             }
         }
         val client = TdClient(TdRuntime(fakeTd, scope, Dispatchers.IO), config).also { it.start() }
-        val covers = CoverService(dataDir = dataDir, td = { client }, repo = repo, http = http, scope = scope, requestPauseMs = 0L, backgroundPauseMs = 0L, debounceMs = 0L, startDelayMs = 0L)
+        val covers = CoverService(dataDir = dataDir, td = { client }, repo = repo, http = http, scope = scope, requestPauseMs = 0L, backgroundPauseMs = 0L, debounceMs = 0L, startDelayMs = 0L, coverInFile = { played })
+        if (wrongNow != null) {
+            val old = File("$dataDir/old.jpg").apply { writeBytes(wrongNow) }.absolutePath
+            repo.replaceSongs(listOf(repo.songByUniqueId("u1")!!.copy(cover_path = old, cover_hi_res = true, cover_at = if (byHand) 5L else 0L)))
+            repaired = covers.repairSwapped()
+            if (repaired.first > 0) await { repo.songByUniqueId("u1")?.cover_path != old }
+            delay(300)
+            return repo.songByUniqueId("u1")!!
+        }
         covers.prioritize(listOf(repo.songByUniqueId("u1")!!))
-        await { repo.songByUniqueId("u1")?.cover_path != null && (thumbEdge >= 500 || asked.get() > 0) }
+        await { repo.songByUniqueId("u1")?.cover_path != null && (thumbEdge >= 500 || played != null || asked.get() > 0) }
         delay(700)
         onlineAsked = asked.get()
         return repo.songByUniqueId("u1")!!
+    }
+
+    /** The start of an MP3 file with [picture] as its cover (an ID3v2.3 tag with one APIC frame). */
+    private fun mp3With(picture: ByteArray): ByteArray {
+        val body = byteArrayOf(0) + "image/jpeg".encodeToByteArray() + byteArrayOf(0, 3, 0) + picture
+        val n = body.size
+        val frame = "APIC".encodeToByteArray() + byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte(), 0, 0) + body
+        val f = frame.size
+        val size = byteArrayOf((f shr 21 and 0x7f).toByte(), (f shr 14 and 0x7f).toByte(), (f shr 7 and 0x7f).toByte(), (f and 0x7f).toByte())
+        return "ID3".encodeToByteArray() + byteArrayOf(3, 0, 0) + size + frame + ByteArray(2000)
+    }
+
+    @Test
+    fun aSwappedCoverIsFoundAndReplacedByTheSongsOwn(): Unit = runBlocking {
+        val song = coverAfterUpgrade(online = null, thumbEdge = 600, wrongNow = bigJpeg(1000, 1000, seed = 3))
+        assertEquals(1 to 1, repaired)
+        assertTrue(shows(song, bigJpeg(900, 900, seed = 1)))
+    }
+
+    @Test
+    fun theRepairLeavesRightCoversAndCoversChosenByHand(): Unit = runBlocking {
+        coverAfterUpgrade(online = null, thumbEdge = 600, wrongNow = bigJpeg(1000, 1000, seed = 1))
+        assertEquals(0 to 1, repaired)
+        val chosen = coverAfterUpgrade(online = null, thumbEdge = 600, wrongNow = bigJpeg(1000, 1000, seed = 3), byHand = true)
+        assertEquals(0 to 0, repaired)
+        assertTrue(shows(chosen, bigJpeg(1000, 1000, seed = 3)))
+    }
+
+    @Test
+    fun aSmallThumbnailNoSearchKnowsGivesWayToTheCoverInsideTheFile(): Unit = runBlocking {
+        val song = coverAfterUpgrade(online = null, thumbEdge = 90, inFile = bigJpeg(800, 800, seed = 1))
+        assertTrue(song.cover_hi_res)
+        assertEquals(800, CoverImages.pixels(File(song.cover_path!!).readBytes())!!.longest)
+    }
+
+    @Test
+    fun aSongAddedWhileItPlaysKeepsTheCoverAlreadyReadFromItsFile(): Unit = runBlocking {
+        val song = coverAfterUpgrade(bigJpeg(1000, 1000, seed = 3), thumbEdge = 90, played = bigJpeg(800, 800, seed = 1))
+        assertEquals(0, onlineAsked)
+        assertTrue(song.cover_hi_res)
+        assertEquals(800, CoverImages.pixels(File(song.cover_path!!).readBytes())!!.longest)
+    }
+
+    @Test
+    fun aSmallCoverGivesWayToTheOneInTheFileWhileTheSongPlays(): Unit = runBlocking {
+        val dataDir = Files.createTempDirectory("pp-playing").toFile().apply { deleteOnExit() }.absolutePath
+        val (db, repo) = newRepo()
+        insertSong(db, 1)
+        val small = File("$dataDir/small.jpg").apply { writeBytes(bigJpeg(90, 90, seed = 1)) }.absolutePath
+        repo.updateCover(uniqueId = "u1", coverPath = small, coverHiRes = false)
+        val audio = File("$dataDir/song.mp3").apply { writeBytes(mp3With(bigJpeg(800, 800, seed = 1))) }
+        val covers = CoverService(dataDir = dataDir, td = { null }, repo = repo, scope = scope, isStreaming = { true })
+        covers.onSongFile("u1", audio.absolutePath, 1_000, complete = false)
+        assertEquals(small, repo.songByUniqueId("u1")!!.cover_path)
+        covers.onSongFile("u1", audio.absolutePath, audio.length(), complete = true)
+        val song = repo.songByUniqueId("u1")!!
+        assertTrue(song.cover_hi_res)
+        assertEquals(800, CoverImages.pixels(File(song.cover_path!!).readBytes())!!.longest)
     }
 
     private fun shows(song: Song, picture: ByteArray) =

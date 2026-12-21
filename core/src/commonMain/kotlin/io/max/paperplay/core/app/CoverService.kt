@@ -3,6 +3,7 @@ package io.max.paperplay.core.app
 import io.max.paperplay.core.backup.Fs
 import io.max.paperplay.core.integrations.HttpFetcher
 import io.max.paperplay.core.integrations.defaultHttpFetcher
+import io.max.paperplay.core.library.allSongsNow
 import io.max.paperplay.core.library.newUuid
 import io.max.paperplay.core.library.Song
 import io.max.paperplay.core.metadata.CoverImage
@@ -73,6 +74,8 @@ class CoverService(
     private val accountClient: () -> TdClient? = { null },
     /** True while playback streams this song; its file is then left alone (a second range request on the same file could cut the stream). */
     private val isStreaming: (String) -> Boolean = { false },
+    /** The cover already read from the song's own file while it was played from the chat index, before it was added. */
+    private val coverInFile: (String) -> ByteArray? = { null },
 ) {
     private val queueMutex = Mutex()
     private val tdMutex = Mutex()
@@ -87,6 +90,8 @@ class CoverService(
     private val json = Json { ignoreUnknownKeys = true }
     private val sources = CoverSources(http, clock)
     private val upgradeAsked = HashSet<String>()
+    /** Songs whose cover shows another picture than their post ([repairSwapped]); the cover stays until the right one is saved. */
+    private val swapped = HashSet<String>()
     private val deferredUpgrades = HashSet<String>()
     private val albumLocks = HashMap<String, Mutex>()
     private val albumLocksMutex = Mutex()
@@ -252,6 +257,56 @@ class CoverService(
         runCatching { repo.setPref(GIVE_UP_KEY, text) }
     }
 
+    /**
+     * Finds automatic covers that show another picture than the song's own post (an online search once put another album's cover there) and
+     * queues those songs for their own cover. The posts are asked for 100 at a time and carry a tiny picture, so nothing is downloaded to
+     * compare. Covers chosen by hand and edited songs are left alone. Returns how many were found and how many could be compared.
+     */
+    suspend fun repairSwapped(onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
+        val songs = repo.repo.db.allSongsNow().filter { it.cover_hi_res && it.cover_at == 0L && !it.user_edited && it.chat_id != 0L && it.message_id != 0L && !needsCover(it) }
+        val covers = HashMap<String, CoverPixels?>()
+        val found = ArrayList<String>()
+        var compared = 0
+        var asked = 0
+        for ((source, ofClient) in songs.groupBy { (if (botOwnerOf(it.remote_id) != null) tdFor(it) else td()) to it.chat_id }) {
+            for (chunk in ofClient.chunked(100)) {
+                var left: List<Song> = chunk
+                for (client in listOfNotNull(source.first, accountClient()).distinct()) {
+                    if (left.isEmpty()) break
+                    if (!reserveTdSlot()) delay(maxOf(1_000L, tdBlockedUntil - clock()))
+                    val res = withTimeoutOrNull(20.seconds) {
+                        runCatchingCancellable {
+                            client.call(request("getMessages") { put("chat_id", source.second); put("message_ids", JsonArray(left.map { JsonPrimitive(it.message_id) })) })
+                        }
+                    } ?: continue
+                    (res.exceptionOrNull() as? TdError)?.let { if (it.code == 429) recordTdRateLimit(it.message) }
+                    val posts = (res.getOrNull()?.get("messages") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associateBy { it.long("id") }
+                    left = left.filter { s ->
+                        val own = posts[s.message_id]?.let(::miniCover)?.let(CoverImages::pixels) ?: return@filter true
+                        val shown = covers.getOrPut(s.cover_path!!) { pixelsOf(s.cover_path) }
+                        compared++
+                        if (!showsSame(own, shown)) found += s.unique_id
+                        false
+                    }
+                }
+                asked += chunk.size
+                onProgress(asked, songs.size)
+            }
+        }
+        if (found.isEmpty()) return 0 to compared
+        ensureStarted()
+        queueMutex.withLock {
+            for (uid in found) {
+                attempted.remove(uid)
+                swapped.add(uid)
+                if (uid !in inFlight && background.add(uid)) upgradeWork.add(uid)
+            }
+            refreshQueued()
+        }
+        wake.trySend(Unit)
+        return found.size to compared
+    }
+
     /** Forgets which songs no source had a cover for, so the next [kick] asks for all of them again. */
     suspend fun forgetGiveUps() {
         giveUpMutex.withLock { giveUpMapLocked().clear(); giveUpDirty++ }
@@ -263,7 +318,7 @@ class CoverService(
     fun kick(retryTdMissing: Boolean = false) {
         ensureStarted()
         scope.launch {
-            // Songs missing a cover (none, or the file is gone), then low-quality thumbnails with a full-size source. Good covers are left alone.
+            // Songs missing a cover (none, or the file is gone), then low-quality thumbnails. Good covers are left alone.
             val missing = (repo.coverMissingIds() + runCatching { repo.coverFileMissingIds { Fs.exists(it) } }.getOrDefault(emptyList())).distinct().filter { !gaveUpRecently(it) }
             val lowQuality = repo.coverUpgradeIds().filter { !gaveUpRecently(it) }
             var enqueued = false
@@ -285,7 +340,7 @@ class CoverService(
                 // Low-quality thumbnails come after the missing covers and are counted on their own.
                 for (uid in lowQuality) {
                     if (uid !in inFlight && uid !in attempted && uid !in highPriority && uid !in awaitingTd && uid !in rateLimited && uid !in background) {
-                        if (background.add(uid)) { upgradeWork.add(uid); enqueued = true }
+                        if (background.add(uid)) { upgradeWork.add(uid); upgradeAsked.add(uid); enqueued = true }
                     }
                 }
                 refreshQueued()
@@ -365,6 +420,7 @@ class CoverService(
             when (outcome) {
                 Outcome.Done -> {
                     attempted.add(uid)
+                    swapped.remove(uid)
                     awaitingTd.remove(uid)
                     rateLimited.remove(uid)
                 }
@@ -437,8 +493,9 @@ class CoverService(
         }
         val lookups = TasteSettings.parse(repo.pref(TasteSettings.PREF_KEY)).lookups
         val asked = queueMutex.withLock { upgradeAsked.remove(uid) }
-        if (!needsCover(song)) {
-            if (coverWorkFor(song) == CoverWork.Upgrade || (asked && lookups && !song.cover_hi_res && !song.user_edited && song.cover_at == 0L)) {
+        val wrong = queueMutex.withLock { uid in swapped } && song.cover_at == 0L && !song.user_edited
+        if (!needsCover(song) && !wrong) {
+            if (coverWorkFor(song) == CoverWork.Upgrade || (asked && !song.cover_hi_res && !song.user_edited && song.cover_at == 0L)) {
                 upgradeOne(song, lookups)
             }
             markDone(uid, Outcome.Done)
@@ -446,6 +503,7 @@ class CoverService(
         }
 
         val hasSource = song.release_id != null || !song.cover_url.isNullOrBlank()
+        coverInFile(uid)?.let { if (saveOwnPicture(song, it, lookups || hasSource)) return }
 
         // 1. The post's own picture (album_cover_thumbnail / thumbnail) via TDLib: it shows the cover inside the file, so every other source is
         // compared with it. A search by name alone also finds the song on another album. The bot that owns the post asks first (the main bot is not
@@ -551,7 +609,7 @@ class CoverService(
     }
 
     /**
-     * Saves [bytes], the picture the song itself carries (its post's thumbnail), as the cover of a song that has
+     * Saves [bytes], the picture the song itself carries (its post's thumbnail or the cover inside its file), as the cover of a song that has
      * none. Full size is kept as it is; a small one is a stand-in that a larger copy replaces right after ([mayUpgrade]).
      */
     private suspend fun saveOwnPicture(song: Song, bytes: ByteArray, mayUpgrade: Boolean): Boolean {
@@ -559,7 +617,8 @@ class CoverService(
         val outPath = writeCoverFile(uid, bytes) ?: return false
         // Telegram often has the cover at full size already; then nothing else is asked.
         val full = CoverSources.imageSize(bytes)?.let { minOf(it.first, it.second) >= FULL_SIZE_PX } == true
-        repo.updateCover(uniqueId = uid, coverPath = outPath, coverHiRes = if (full) true else null, notify = false)
+        repo.updateCover(uniqueId = uid, coverPath = outPath, coverHiRes = full, notify = false)
+        deleteLater(song.cover_path, outPath)
         notifyWake.trySend(Unit)
         recordGiveUp(uid, found = true)
         markDone(uid, Outcome.Done)
@@ -594,22 +653,45 @@ class CoverService(
     private fun showsSame(mine: CoverPixels?, other: CoverPixels?): Boolean = mine == null || other == null || samePicture(mine, other)
 
     /**
-     * Replaces a thumbnail with the best full-size copy of the same picture any source has. When only another picture is found
-     * (the song on another album), a small thumbnail gives way to the cover inside the file. The thumbnail stays if there is none.
+     * Replaces a thumbnail with the best full-size copy of the same picture any source has. When no source has it (or only another picture,
+     * the song on another album), a small thumbnail gives way to the cover inside the file. The thumbnail stays if there is none.
      */
     private suspend fun upgradeOne(song: Song, lookups: Boolean) {
         if (shareFromAlbum(song)) return
         val mine = pixelsOf(song.cover_path)
-        var otherPicture = false
         val img = runCatchingCancellable {
-            sources.find(queryOf(song), lookups = lookups, accept = { b -> showsSame(mine, CoverImages.pixels(b)).also { if (!it) otherPicture = true } })
+            sources.find(queryOf(song), lookups = lookups, accept = { b -> showsSame(mine, CoverImages.pixels(b)) })
         }.getOrNull()
         if (img == null) {
-            if (otherPicture && mine != null && mine.longest < FULL_SIZE_PX && saveCoverInFile(song)) return
+            if (mine != null && mine.longest < FULL_SIZE_PX) {
+                if (saveCoverInFile(song)) return
+            }
             recordGiveUp(song.unique_id, found = false)
             return
         }
         saveImage(song, img)
+    }
+
+    /** How much of a song's file was there when its cover was last looked for; [Long.MAX_VALUE] once nothing is left to do. */
+    private val fileTriedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * News about the file of a library song that downloads: its first [have] bytes are at [path]. A song with no cover or only a small one
+     * gets the cover inside the file, looked for at 512 KB, at every doubling after that and when the file is [complete].
+     */
+    fun onSongFile(uid: String, path: String, have: Long, complete: Boolean) {
+        val tried = fileTriedAt[uid]
+        if (tried == Long.MAX_VALUE || (!complete && have < (tried?.times(2) ?: FIRST_TRY_BYTES))) return
+        fileTriedAt[uid] = if (complete) Long.MAX_VALUE else have
+        val song = repo.songByUniqueId(uid) ?: return
+        if (song.cover_at != 0L || song.user_edited || (song.cover_hi_res && !needsCover(song))) { fileTriedAt[uid] = Long.MAX_VALUE; return }
+        val bytes = runCatching { readEmbeddedTags(TagSource(have) { off, n -> readRange(path, off, n) })?.cover }.getOrNull()?.takeIf { looksLikeImage(it, null) } ?: return
+        fileTriedAt[uid] = Long.MAX_VALUE
+        if ((CoverImages.pixels(bytes)?.longest ?: 0) <= (pixelsOf(song.cover_path)?.longest ?: 0)) return
+        val out = writeCoverFile(uid, bytes) ?: return
+        repo.updateCover(uniqueId = uid, coverPath = out, coverHiRes = true, notify = false)
+        deleteLater(song.cover_path, out)
+        notifyWake.trySend(Unit)
     }
 
     /** Saves the cover inside [song]'s own file (only the file's start is downloaded). False when it could not be read or has none. */
@@ -619,7 +701,11 @@ class CoverService(
             val msg = withTimeoutOrNull(10.seconds) {
                 runCatchingCancellable { client.call(request("getMessage") { put("chat_id", song.chat_id); put("message_id", song.message_id) }) }.getOrNull()
             } ?: continue
-            val bytes = fileOfMessage(msg)?.let { embeddedCoverOf(client, it).bytes } ?: continue
+            val file = fileOfMessage(msg) ?: continue
+            // While the song streams its file is left alone; [onSongFile] takes the cover from what playback fetches.
+            val whole = (file.obj("local")?.get("is_downloading_completed") as? JsonPrimitive)?.content == "true"
+            if (!whole && isStreaming(song.unique_id)) return true
+            val bytes = embeddedCoverOf(client, file).bytes ?: continue
             // A cover chosen by hand while the download ran stays.
             val now = repo.songByUniqueId(song.unique_id)
             if (now == null || now.cover_at != 0L || now.cover_path != song.cover_path) return true
@@ -949,9 +1035,11 @@ class CoverService(
     private companion object {
         const val MAX_THUMB_BYTES = 10 * 1024 * 1024
         const val HEAD_BYTES = 3 * 1024 * 1024
+        private const val FIRST_TRY_BYTES = 512L * 1024
         /** A cover this large on its short side is full size and is not looked up again. */
         const val FULL_SIZE_PX = 500
-        const val GIVE_UP_KEY = "covers_nofind"
+        /** 2: small covers given up on before the cover inside the file was tried are tried once more. */
+        const val GIVE_UP_KEY = "covers_nofind_2"
         const val ACCOUNT_RETRY_KEY = "covers_account_retry"
         /** A song no source had a cover for is left alone for good; a scan started by hand asks again ([forgetGiveUps]). */
         const val GIVE_UP_MS = 3650L * 24 * 60 * 60 * 1000

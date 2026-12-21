@@ -183,7 +183,7 @@ internal val subTitles = mapOf(
     "look_style" to "Style", "look_colours" to "Colours", "look_background" to "Background", "look_player" to "Player screen", "look_shapes" to "Shapes", "look_bars" to if (isPhone) "Bars" else "Sidebar and player bar", "look_motion" to "Motion", "glass" to "Glass",
     "channels" to "Channels and chats", "bots" to "Bots", "account" to "Your account", "log" to "Activity log",
     "repair" to "Scan library", "recover" to "Recover songs", "folders" to "Music folders", "exports" to "Saved export lists", "cache" to "Cache manager", "sort" to "Sort General", "dupes" to "Find duplicates", "missing" to "Song info left", "uploadhub" to "Upload songs", "mixlearn" to "Mixes and learning", "nevermixes" to "Excluded from mixes", "weather" to "Weather",
-    "permissions" to "Permissions", "conn" to "Connection", "tgsync" to "Telegram sync", "netplay" to "Network play", "index" to "Chats and channels", "eq" to "Equalizer", "listenbrainz" to "ListenBrainz", "stats" to "Listening statistics", "rewind" to "Rewind", "credentials" to "Bots", "profile" to "Profile", "usb_audio" to "USB DAC", "usb_probe" to "USB probe", "motion_lab" to "Motion Lab", "changelog" to "Change log",
+    "permissions" to "Permissions", "conn" to "Connection", "tgsync" to "Telegram sync", "netplay" to "Network play", "index" to "Chats and channels", "eq" to "Equalizer", "listenbrainz" to "ListenBrainz", "stats" to "Listening statistics", "rewind" to "Rewind", "credentials" to "Bots", "profile" to "Profile", "usb_audio" to "USB DAC", "usb_probe" to "USB probe", "developer" to "Developer", "offline" to "Offline mode", "motion_lab" to "Motion Lab", "changelog" to "Change log",
 )
 
 @Composable
@@ -453,8 +453,10 @@ internal fun SettingsPage(
             // What it is doing now, then the actions that matter, then upkeep, then the settings that fold open.
             SettingsSection("Overview") { LibraryStatusRows(backend) { stack.add("missing") } }
             SettingsSection("Main tools") {
-                NavRow("Scan library", "Read every chat with the bots and account you pick, fill in what is missing", Icons.Rounded.Sync) { stack.add("repair") }
-                RowDivider()
+                if (!isPhone) {
+                    NavRow("Scan library", "Read every chat with the bots and account you pick, fill in what is missing", Icons.Rounded.Sync) { stack.add("repair") }
+                    RowDivider()
+                }
                 NavRow("Find duplicates", "Repeated songs in your main chat, and deleting them", Icons.Rounded.ContentCopy) { stack.add("dupes") }
                 RowDivider()
                 NavRow("Sort General", "Suggests topics for songs in General. Nothing moves till you confirm", Icons.Rounded.DriveFileMove) { stack.add("sort") }
@@ -464,6 +466,12 @@ internal fun SettingsPage(
                 "Fix compilation covers", icon = Icons.Rounded.Album,
                 subtitle = "Songs filed under a hits compilation (Bravo Hits, Top 100) get that album's generic cover. This clears their album and cover so the next scan finds the real ones. Songs you edited stay",
                 onClick = { notice.value = "Reset ${backend.resetCompilationInfo()} songs. Run Scan library to look them up again" },
+            )
+                RowDivider()
+            SettingsRow(
+                "Repair swapped covers", icon = Icons.Rounded.Album,
+                subtitle = "Finds covers that show another picture than the song's post in Telegram and puts the right one back. Covers you chose and songs you edited stay",
+                onClick = { backend.repairSwappedCovers { notice.value = it } },
             )
                 RowDivider()
             SettingsRow(
@@ -514,12 +522,10 @@ internal fun SettingsPage(
             }
             }
             SettingsSection("More tools") {
-                val offline by backend.offline.collectAsState()
-                SwitchRow(
-                    "Offline mode", offline, { backend.setOffline(it) }, Icons.Rounded.AirplanemodeActive,
-                    "Shows and plays only songs on this device: your music folders and songs downloaded whole. Telegram stays connected for downloads you already have",
-                )
-                RowDivider()
+                if (!isPhone) {
+                    OfflineRow(backend)
+                    RowDivider()
+                }
                 NavRow("Music folders", "Songs on this device, optionally sent to Telegram", Icons.Rounded.Folder) { stack.add("folders") }
                 RowDivider()
                 NavRow("Recover songs the bot cannot read", "Songs another bot posted. Your account posts them again", Icons.Rounded.Restore) { stack.add("recover") }
@@ -535,7 +541,7 @@ internal fun SettingsPage(
             }
         }
         "uploads" -> {
-            SettingsSection(null) { NavRow("Upload songs", "Pick songs, see the queue, retry failures", Icons.Rounded.Upload) { stack.add("uploadhub") } }
+            if (!isPhone) SettingsSection(null) { NavRow("Upload songs", "Pick songs, see the queue, retry failures", Icons.Rounded.Upload) { stack.add("uploadhub") } }
             SettingsSection("Speed") {
             RateSlider("uploads", backend, notice)
             var parallel by remember { mutableStateOf((pref("upload_parallel")?.toIntOrNull() ?: 6).coerceIn(1, 20)) }
@@ -596,9 +602,11 @@ internal fun SettingsPage(
                     io.max.paperplay.ui.mpvEngineSubtitle(engine))
             }
             SettingsSection("Sound") {
-            // Unified Bit-perfect switch across Android and desktop.
+            // On the phone the switch is on the USB DAC page, with everything else about the DAC.
             val hwUnavailable = if (!isPhone) io.max.paperplay.ui.bitPerfectHardwareUnavailable() else null
-            if (hwUnavailable != null) {
+            if (isPhone) {
+                NavRow("USB DAC", "Bit-perfect, hardware volume and status", Icons.Rounded.Usb) { stack.add("usb_audio") }
+            } else if (hwUnavailable != null) {
                 SettingsRow(
                     "Bit-perfect",
                     icon = io.max.paperplay.ui.components.TrueAudioIcon,
@@ -620,15 +628,8 @@ internal fun SettingsPage(
                     bitPerfect,
                     backend::setBitPerfect,
                     io.max.paperplay.ui.components.TrueAudioIcon,
-                    if (isPhone) {
-                        "Streams eligible audio untouched through verified USB DACs or bit-perfect mixers. Equalizer, bass, normalise and profile are bypassed. Off by default."
-                    } else {
-                        desktopSubtitle
-                    },
+                    desktopSubtitle,
                 )
-            }
-            if (isPhone) {
-                NavRow("USB DAC", "Direct USB Audio Class playback, hardware volume, and status", Icons.Rounded.Usb) { stack.add("usb_audio") }
             }
                 RowDivider()
             NavRow("Equalizer", icon = io.max.paperplay.ui.components.EqualizerBoardIcon) { stack.add("eq") }
@@ -672,70 +673,16 @@ internal fun SettingsPage(
             SwitchRow("Restore last session", restore, { restore = it; backend.setSessionRestore(it) }, Icons.Rounded.Sync,
                 "Opens with the last queue and position, paused")
             }
-            if (devUnlocked) {
-                SettingsSection("Developer") {
-                NavRow("Motion Lab", "Live-tune motion tokens and inspect frame timings", Icons.Rounded.Animation) { stack.add("motion_lab") }
-                val previewMode by uiPreviewOverride.collectAsState()
-                DropdownRow(
-                    title = "Profile & Stats preview",
-                    selected = previewMode,
-                    options = UiPreviewOverride.entries,
-                    label = { it.label },
-                    onSelect = { uiPreviewOverride.value = it },
-                    icon = Icons.Rounded.Visibility,
-                    subtitle = "In-memory UI state override for Profile & Stats without touching your data",
-                )
-            }
-            if (isPhone && devUnlocked) {
-                val chain by backend.sinkChain.collectAsState()
-                val devApi34 by backend.devApi34Mixer.collectAsState()
-                val devUnified by backend.devUseUnifiedBitPerfect.collectAsState()
-                SwitchRow(
-                    "Unified Bit-perfect engine",
-                    devUnified,
-                    backend::setDevUseUnifiedBitPerfect,
-                    Icons.Rounded.Tune,
-                    "Switch between the unified Bit-perfect path (default) and legacy USB sink at runtime without rebuilding.",
-                )
-                env?.crashDiagnostics?.let { isOn ->
-                    var diag by remember { mutableStateOf(isOn()) }
-                    SwitchRow(
-                        "Crash diagnostics", diag, { diag = it; env.setCrashDiagnostics(it) }, Icons.Rounded.BugReport,
-                        "Adds memory jumps to the log. After an out of memory crash the log lists what filled the memory; the snapshot behind it (up to about 500 MB) is deleted at the next start.",
-                    )
-                }
-                NavRow("USB probe", "Hardware descriptor probe and bit-perfect mixer spike", Icons.Rounded.BugReport) { stack.add("usb_probe") }
-                SwitchRow(
-                    "API 34+ bit-perfect mixer",
-                    devApi34,
-                    backend::setDevApi34Mixer,
-                    Icons.Rounded.Science,
-                    "Experimental Android 14+ integer 24/32-bit USB mixer route (5-gate verified). Off by default.",
-                )
-                DropdownRow(
-                    title = "Sink chain",
-                    selected = io.max.paperplay.player.SinkChainMode.fromId(chain),
-                    options = io.max.paperplay.player.SinkChainMode.entries,
-                    label = { it.label },
-                    onSelect = { backend.setSinkChain(it.id) },
-                    icon = Icons.Rounded.Build,
-                    subtitle = when (io.max.paperplay.player.SinkChainMode.fromId(chain)) {
-                        io.max.paperplay.player.SinkChainMode.FULL -> "Full: UsbAudioSink + EngineAudioSink (float on) + DefaultAudioSink. Swipe close and reopen app to apply"
-                        io.max.paperplay.player.SinkChainMode.NO_DSP_FLOAT_ON -> "No DSP (float on): EngineAudioSink forced inactive, sinkFloat=true. Swipe close and reopen app to apply"
-                        io.max.paperplay.player.SinkChainMode.NO_DSP_FLOAT_OFF -> "No DSP (float off): EngineAudioSink forced inactive, sinkFloat=false. Swipe close and reopen app to apply"
-                        io.max.paperplay.player.SinkChainMode.PLAIN_FLOAT_OFF -> "Plain (float off): DefaultAudioSink only, sinkFloat=false (UsbAudioSink & EngineAudioSink bypassed). Restart app to apply"
-                        io.max.paperplay.player.SinkChainMode.PLAIN_FLOAT_ON -> "Plain (float on): DefaultAudioSink only, sinkFloat=true (UsbAudioSink & EngineAudioSink bypassed). Restart app to apply"
-                    },
-                )
-                }
-            }
+            if (devUnlocked && !isPhone) SettingsSection("Developer") { DeveloperRows(backend, stack) }
         }
         "stats" -> StatsPage(backend) { stack.add("rewind") }
         "rewind" -> RewindPage(backend)
         "listenbrainz" -> ListenBrainzPage(backend)
         "eq" -> EqualizerPage(backend)
-        "usb_audio" -> UsbAudioPage(backend, stack)
+        "usb_audio" -> UsbAudioPage(backend)
         "usb_probe" -> UsbProbePage(backend)
+        "developer" -> DeveloperPage(backend, stack)
+        "offline" -> SettingsSection(null) { OfflineRow(backend) }
         "motion_lab" -> MotionLabPage()
         "devices" -> {
             SettingsSection("This device") {
@@ -879,7 +826,7 @@ internal fun SettingsPage(
         "mixlearn" -> MixLearnPage(backend, onOpenExcluded = { stack.add("nevermixes") }) { confirm = "clearlearned" }
         "nevermixes" -> ExcludedMixesPage(backend)
         "weather" -> WeatherPage(backend)
-        "about" -> AboutPage(backend, onOpenChangelog = { stack.add("changelog") })
+        "about" -> AboutPage(backend, onOpenChangelog = { stack.add("changelog") }, onOpenDeveloper = { stack.add("developer") })
         "changelog" -> ChangelogPage(backend)
         "permissions" -> PermissionsPage()
         "conn" -> ConnectionPage(conn, backend)

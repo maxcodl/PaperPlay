@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.max.paperplay.player.usb.UsbExclusiveStatus
 import io.max.paperplay.ui.components.AppIcon
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
 /**
@@ -32,13 +30,12 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
  * Direct bit-perfect USB Audio Class (UAC 1.0 & UAC 2.0) playback status and diagnostics.
  */
 @Composable
-internal fun UsbAudioPage(backend: CoreBackend, stack: MutableList<String>? = null) {
+internal fun UsbAudioPage(backend: CoreBackend) {
     val bitPerfect by backend.bitPerfect.collectAsState()
     val bitPerfectStatus by backend.bitPerfectStatus.collectAsState()
     val allowEqInUsb by backend.allowEqInUsbExclusive.collectAsState()
     val status by backend.usbExclusiveStatus.collectAsState()
     val devUnlocked by backend.devOptionsUnlocked.collectAsState()
-    val sinkChain by backend.sinkChain.collectAsState()
 
     UsbAudioContent(
         exclusiveOn = bitPerfect,
@@ -48,13 +45,9 @@ internal fun UsbAudioPage(backend: CoreBackend, stack: MutableList<String>? = nu
         onToggleExclusive = backend::setBitPerfect,
         onToggleAllowEqInUsb = backend::setAllowEqInUsbExclusive,
         onRequestPermission = backend::requestUsbPermission,
-        onOpenProbe = { stack?.add("usb_probe") },
-        onRunPlaybackTest = backend::runUsbPlaybackTest,
         onTriggerPcmDump = { backend.triggerUsbPcmDump(true) },
         pcmDumpStatus = backend.getUsbPcmDumpStatus(),
         devOptionsUnlocked = devUnlocked,
-        sinkChain = sinkChain,
-        onSelectSinkChain = backend::setSinkChain,
     )
 }
 
@@ -66,84 +59,27 @@ internal fun UsbAudioContent(
     allowEqInUsb: Boolean = true,
     onToggleAllowEqInUsb: ((Boolean) -> Unit)? = null,
     onRequestPermission: (() -> Unit)? = null,
-    onOpenProbe: (() -> Unit)? = null,
-    onRunPlaybackTest: (suspend () -> String)? = null,
     onTriggerPcmDump: (() -> Unit)? = null,
     pcmDumpStatus: String? = null,
     devOptionsUnlocked: Boolean = false,
-    sinkChain: String = io.max.paperplay.player.SinkChainMode.FULL.id,
-    onSelectSinkChain: ((String) -> Unit)? = null,
     bitPerfectStatus: io.max.paperplay.player.BitPerfectStatus = io.max.paperplay.player.BitPerfectStatus.Off,
 ) {
-    val scope = rememberCoroutineScope()
-    var isTesting by remember { mutableStateOf(false) }
-    var testResultSubtitle by remember { mutableStateOf<String?>(null) }
-
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SwitchRow(
             title = "Bit-perfect",
             checked = exclusiveOn,
             onChange = onToggleExclusive,
             icon = io.max.paperplay.ui.components.TrueAudioIcon,
-            subtitle = "Streams eligible audio directly to your USB DAC without Android mixing or sample-rate conversion. Off by default."
+            subtitle = "Sends music straight to your USB DAC, without Android's mixing or resampling. " +
+                if (allowEqInUsb) "The equalizer still works" else "The equalizer, bass and loudness levelling are skipped"
         )
         if (onToggleAllowEqInUsb != null) {
             SwitchRow(
-                title = "Allow EQ in USB Exclusive Mode",
+                title = "Use equalizer with Bit-perfect",
                 checked = allowEqInUsb,
                 onChange = onToggleAllowEqInUsb,
                 icon = Icons.Rounded.GraphicEq,
-                subtitle = "Runs 31-band 64-bit EQ with TPDF dither at the track's native rate and bit depth while bypassing Android's mixer (reported as USB Direct + EQ). Turn off for strict bit-perfect EQ bypass."
-            )
-        }
-
-        if (devOptionsUnlocked && onOpenProbe != null) {
-            SettingsRow(
-                title = "USB probe",
-                icon = Icons.Rounded.BugReport,
-                subtitle = "Hardware inspection, raw descriptor dump, Android 14 bit-perfect mixer spike, and direct claim test",
-                onClick = onOpenProbe
-            )
-        }
-
-        if (devOptionsUnlocked && onSelectSinkChain != null) {
-            val mode = io.max.paperplay.player.SinkChainMode.fromId(sinkChain)
-            DropdownRow(
-                title = "Sink chain",
-                selected = mode,
-                options = io.max.paperplay.player.SinkChainMode.entries,
-                label = { it.label },
-                onSelect = { onSelectSinkChain(it.id) },
-                icon = Icons.Rounded.Build,
-                subtitle = when (mode) {
-                    io.max.paperplay.player.SinkChainMode.FULL -> "Full: UsbAudioSink + EngineAudioSink (float on) + DefaultAudioSink. Swipe close and reopen app to apply"
-                    io.max.paperplay.player.SinkChainMode.NO_DSP_FLOAT_ON -> "No DSP (float on): EngineAudioSink forced inactive, sinkFloat=true. Swipe close and reopen app to apply"
-                    io.max.paperplay.player.SinkChainMode.NO_DSP_FLOAT_OFF -> "No DSP (float off): EngineAudioSink forced inactive, sinkFloat=false. Swipe close and reopen app to apply"
-                    io.max.paperplay.player.SinkChainMode.PLAIN_FLOAT_OFF -> "Plain (float off): DefaultAudioSink only, sinkFloat=false (UsbAudioSink & EngineAudioSink bypassed). Restart app to apply"
-                    io.max.paperplay.player.SinkChainMode.PLAIN_FLOAT_ON -> "Plain (float on): DefaultAudioSink only, sinkFloat=true (UsbAudioSink & EngineAudioSink bypassed). Restart app to apply"
-                },
-            )
-        }
-
-        if (devOptionsUnlocked && onRunPlaybackTest != null) {
-            SettingsRow(
-                title = if (isTesting) "Running playback test..." else "Device playback test",
-                icon = Icons.Rounded.PlayCircle,
-                subtitle = testResultSubtitle ?: "Plays two real audio tracks through ExoPlayer renderer chain with loopback streamer, tests next/prev/seek/pause-next, and validates sink lifecycle",
-                onClick = if (!isTesting) {
-                    {
-                        isTesting = true
-                        scope.launch {
-                            val res = onRunPlaybackTest.invoke()
-                            testResultSubtitle = if (res.contains("ALL CHECKS PASSED")) {
-                                "Test passed! (All checks OK: next/prev/seek/pause-next)"
-                            } else {
-                                "Test completed with issues. Check USB debug log."
-                            }
-                            isTesting = false
-                        }
-                    }
-                } else null
+                subtitle = "On: the equalizer shapes the sound at the song's own sample rate and bit depth. Off: the samples reach the DAC unchanged"
             )
         }
 

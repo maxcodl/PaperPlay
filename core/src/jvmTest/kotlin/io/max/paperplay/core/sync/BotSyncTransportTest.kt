@@ -1,7 +1,24 @@
 package io.max.paperplay.core.sync
 
 import io.max.paperplay.core.app.MESSAGE_ID_STEP
+import io.max.paperplay.core.telegram.FakeTdNative
+import io.max.paperplay.core.telegram.TdClient
+import io.max.paperplay.core.telegram.TdConfig
+import io.max.paperplay.core.telegram.TdRuntime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -46,6 +63,39 @@ class BotSyncTransportTest {
         val (docs, high) = probeSyncDocs(known = emptyList(), high = id(3), window = 5, fetch = ch::fetch)
         assertEquals(listOf("paperplay-sync-b-4.pps"), docs.map { it.fileName })
         assertEquals(id(11), high)
+    }
+
+    /** A new post was not found again (22 Dec): the app took it for deleted and posted another copy every hour. */
+    @Test
+    fun aFileJustPostedIsFoundByTheNextListing() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val name = "paperplay-chats-a-7.pps"
+        val fake = FakeTdNative { _, req ->
+            val extra = req["@extra"]!!
+            fun message(id: Long) = buildJsonObject {
+                put("@type", "message"); put("id", id)
+                put("content", buildJsonObject { put("@type", "messageDocument"); put("document", buildJsonObject { put("file_name", name) }) })
+            }
+            when (req["@type"]!!.jsonPrimitive.content) {
+                "sendMessage" -> listOf(
+                    JsonObject(message(-1) + ("@extra" to extra)),
+                    buildJsonObject { put("@type", "updateMessageSendSucceeded"); put("old_message_id", -1L); put("message", message(id(12))) },
+                )
+                "getMessages" -> listOf(buildJsonObject {
+                    put("@type", "messages"); put("@extra", extra)
+                    put("messages", JsonArray(req["message_ids"]!!.jsonArray.map { if (it.jsonPrimitive.long == id(12)) message(id(12)) else JsonNull }))
+                })
+                else -> listOf(buildJsonObject { put("@type", "ok"); put("@extra", extra) })
+            }
+        }
+        try {
+            val client = TdClient(TdRuntime(fake, scope, Dispatchers.IO), TdConfig(1, "hash", "123:fake-token", "/db", "/files", "key")).also { it.start() }
+            val settings = MapSettings().also { it.put(TgSyncKeys.BOT_HIGH, id(9).toString()) }
+            val transport = BotSyncTransport({ client }, { -1001L }, Files.createTempDirectory("pp-botsync").toString(), settings)
+            transport.list()
+            assertEquals(id(12), transport.send(name, byteArrayOf(1)))
+            assertEquals(listOf(name), transport.list().map { it.fileName })
+        } finally { scope.cancel() }
     }
 
     @Test

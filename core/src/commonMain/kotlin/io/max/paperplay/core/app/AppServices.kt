@@ -626,6 +626,7 @@ class AppServices(
         tdFor = { s -> botOwnerOf(s.remote_id)?.let { botPool.clientOf(it) } },
         accountClient = { (account as? io.max.paperplay.core.account.UserSession)?.streamClient() },
         isStreaming = { it in resolver.activeIds() },
+        coverInFile = { if (indexPreviewLazy.isInitialized()) indexPreview.coverInFile(it) else null },
     )
 
     /** Fills title, artist, album and cover from tags inside downloaded files. */
@@ -1528,6 +1529,10 @@ class AppServices(
         val downloaded = local.long("downloaded_size") ?: return
         val completed = (local["is_downloading_completed"] as? JsonPrimitive)?.booleanOrNull == true
         countDownload(uid, downloaded)
+        local.str("path")?.takeIf { it.isNotEmpty() }?.let { path ->
+            val have = if (completed) downloaded else local.long("downloaded_prefix_size") ?: 0L
+            if (have > 0) scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { covers.onSongFile(uid, path, minOf(have, fileLength(path)), completed) } }
+        }
         if (completed) {
             local.str("path")?.takeIf { it.isNotEmpty() }?.let { path ->
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {

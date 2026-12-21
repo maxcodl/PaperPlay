@@ -140,8 +140,8 @@ fun FullPlayer(
     val song = state.current ?: return
     val base = MaterialTheme.colorScheme
     val scheme = coverSchemeHeld(song.coverUri) ?: remember(base.primary) { schemeFromSeed(base.primary.toArgb(), dark = true) }
-    var showQueue by remember { mutableStateOf(false) }
-    var showLyrics by remember { mutableStateOf(false) }
+    var showQueue by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showLyrics by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var outputInfoOpen by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
@@ -991,16 +991,14 @@ internal fun OutputInfoDialog(song: SongUi, backend: PlayerControls, onDismiss: 
     }
 }
 
-/** One switch for untouched verified output, drawn like the Equalizer switch under it. Equalizer, bass, levelling and profile keep their settings and come back when it is off. */
+/** The PC's switch for untouched output (the phone's is on the USB DAC page), drawn like the Equalizer switch under it. Equalizer, bass, levelling and profile keep their settings and come back when it is off. */
 @Composable
 internal fun BitPerfectRow(backend: PlayerControls) {
     if (!backend.hasBass) return
     val on by backend.bitPerfect.collectAsState()
-    val bluetooth = !io.max.paperplay.ui.isPhone && backend.outputInfo.collectAsState().value?.bluetooth == true
+    val bluetooth = backend.outputInfo.collectAsState().value?.bluetooth == true
     val subtitle = if (bluetooth) {
         "Not available on Bluetooth: the sound is always re-encoded on the way. Kept per output, so it comes back on other outputs."
-    } else if (io.max.paperplay.ui.isPhone) {
-        "Plays eligible audio untouched on verified USB DACs or bit-perfect mixers. Equalizer, bass, normalise and profile are bypassed."
     } else {
         "Plays the file untouched through exclusive output. The equalizer and bass are bypassed, and other apps go quiet."
     }

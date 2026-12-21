@@ -216,6 +216,8 @@ internal fun FullScreenEqualizerPage(
     }
 }
 
+private const val BAND_DELETED = "Band deleted"
+
 /**
  * Single shared Equalizer body used by FullScreenEqualizerPage, Settings > Listening > Equalizer,
  * and Desktop EqualizerDialog.
@@ -316,12 +318,31 @@ internal fun EqualizerScreenBody(
         if (expandInList) expandedBandId = nextId
     }
 
+    // The band deleted last, with its place and the profile it was in, until the message with Undo is gone.
+    var deletedBand by remember { mutableStateOf<Triple<String, Int, ParametricBand>?>(null) }
+
     fun deleteBand(id: Int) {
         if (profile.bands.size <= 1) return
+        val at = profile.bands.indexOfFirst { it.id == id }
+        if (at < 0) return
+        deletedBand = Triple(profile.id, at, profile.bands[at])
+        statusNotice = BAND_DELETED
         val remaining = profile.bands.filterNot { it.id == id }
         updateProfile(profile.copy(bands = remaining))
         if (selectedBandId == id) selectedBandId = remaining.firstOrNull()?.id ?: -1
         if (expandedBandId == id) expandedBandId = -1
+    }
+
+    fun undoDeleteBand() {
+        val (profileId, at, band) = deletedBand ?: return
+        deletedBand = null
+        statusNotice = null
+        val bands = profile.bands
+        if (profile.id != profileId || bands.size >= ParametricEqProfile.MAX_PEQ_BANDS) return
+        // Its number may be in use by a band added since.
+        val back = if (bands.none { it.id == band.id }) band else band.copy(id = bands.maxOf { it.id } + 1)
+        updateProfile(profile.copy(bands = bands.toMutableList().apply { add(at.coerceAtMost(size), back) }))
+        selectedBandId = back.id
     }
 
     Column(modifier = modifier) {
@@ -348,7 +369,7 @@ internal fun EqualizerScreenBody(
                     TextButton(
                         onClick = {
                             backend.setAllowEqInUsbExclusive(true)
-                            statusNotice = "Enabled EQ in USB Exclusive Mode"
+                            statusNotice = "Equalizer works with Bit-perfect now"
                         },
                     ) {
                         Text("Allow EQ", maxLines = 1)
@@ -374,6 +395,7 @@ internal fun EqualizerScreenBody(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (msg == BAND_DELETED && deletedBand != null) TextButton(onClick = ::undoDeleteBand) { Text("Undo") }
                 IconButton(onClick = { statusNotice = null }) {
                     AppIcon(Icons.Rounded.Close, "Dismiss notice")
                 }
@@ -531,7 +553,6 @@ internal fun EqualizerScreenBody(
                     eqOutput = eqOutput,
                     outputInfo = outputInfo,
                     eqDeviceAssigned = eqDeviceAssigned,
-                    allowEqInUsb = allowEqInUsb,
                     listState = presetsListState,
                     bottomPadding = bottomPadding,
                     onToggleAssignDevice = {

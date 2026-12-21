@@ -1,5 +1,7 @@
 package io.max.paperplay.ui.app
 
+import io.max.paperplay.ui.isPhone
+
 /** A single option inside a settings page, so Settings search finds it and opens the page that holds it. */
 internal class SettingHit(val title: String, val page: String, val extra: String = "")
 
@@ -27,14 +29,14 @@ internal val settingHits = listOf(
     h("Channels and chats", "channels"), h("Bots", "bots", "extra bot token api"), h("Your account", "account", "login phone qr"),
     h("Activity log", "log"), h("Log out", "telegram", "bot account delete data"),
     h("Scan library", "repair", "rescan reading speed messages per request"), h("Find duplicates", "dupes", "delete"),
-    h("Sort General", "sort"), h("Fix compilation covers", "library"), h("Remove songs gone from Telegram", "library"), h("Forget deleted songs", "library"),
+    h("Sort General", "sort"), h("Fix compilation covers", "library"), h("Repair swapped covers", "library", "wrong cover album art picture"), h("Remove songs gone from Telegram", "library"), h("Forget deleted songs", "library"),
     h("Fast song info", "library"), h("Fill in missing info in the background", "library", "metadata"),
-    h("Song info left", "missing", "tags"), h("Music folders", "folders", "local"), h("Offline mode", "library", "airplane no internet local downloaded"), h("Recover songs the bot cannot read", "recover"),
+    h("Song info left", "missing", "tags"), h("Music folders", "folders", "local"), h("Offline mode", if (isPhone) "offline" else "library", "airplane no internet local downloaded"), h("Recover songs the bot cannot read", "recover"),
     h("Saved export lists", "exports"), h("Mixes and learning", "mixlearn", "taste clear learned"), h("Refresh daily mixes", "mixlearn", "rebuild mixes"), h("Excluded from mixes", "nevermixes", "never in mixes rejected"), h("Smart Shuffle", "mixlearn", "flow rediscovery shuffle"), h("Audio analysis", "mixlearn", "analysed songs features"), h("Weather", "weather", "city mix"),
     h("Upload songs", "uploadhub"), h("Uploads at once", "uploads", "parallel"), h("Upload more slowly", "uploads"),
     h("Skip songs already in my library", "uploads"),
     h("Use the mpv audio engine", "listening", "mpv"), h("Bit-perfect", "usb_audio", "dac exclusive"), h("USB DAC", "usb_audio"),
-    h("Allow EQ in USB exclusive mode", "usb_audio"), h("Listening statistics", "stats", "plays"), h("Rewind", "rewind", "wrapped year top songs artists favourites"), h("ListenBrainz", "listenbrainz", "scrobble"),
+    h("Use equalizer with Bit-perfect", "usb_audio", "allow eq usb exclusive mode"), h("Listening statistics", "stats", "plays"), h("Rewind", "rewind", "wrapped year top songs artists favourites"), h("ListenBrainz", "listenbrainz", "scrobble"),
     h("Equalizer", "eq", "parametric autoeq"), h("Even out loudness", "listening", "replaygain normalize"), h("Crossfade", "listening", "fade blend overlap gapless transition"),
     h("Earphone correction profile", "eq", "autoeq headphone"), h("Restore last session", "listening", "queue resume"),
     h("Taskbar player buttons", "listening"),

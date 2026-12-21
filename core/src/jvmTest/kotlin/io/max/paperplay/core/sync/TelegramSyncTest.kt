@@ -353,6 +353,21 @@ class TelegramSyncTest {
         assertTrue(ch.lists > lists)
     }
 
+    @Test fun leavingTheAppAgainAndAgainDoesNotSendTheLibraryEachTime() = runBlocking {
+        val a = Dev("a", lib("s1"))
+        a.sync.publish()
+        val first = ch.docs.toList()
+        a.lib.state = lib("s1", "s2")
+        a.sync.onLocalChange()
+        now += 60_000
+        a.sync.onForeground(false)
+        Thread.sleep(300)
+        assertEquals(first, ch.docs.toList())
+        now += TelegramSync.DEBOUNCE_MS
+        a.sync.onForeground(false)
+        withTimeout(5_000) { while (ch.docs.toList() == first) kotlinx.coroutines.delay(10) }
+    }
+
     @Test fun floodWaitLeavesNoHalfFileAndWaitsAsTold() = runBlocking {
         val a = Dev("a", lib("s1"))
         ch.floodSeconds = 600

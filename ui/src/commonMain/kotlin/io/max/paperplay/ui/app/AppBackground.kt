@@ -78,7 +78,6 @@ internal fun ModernBackdropHost(
 ) {
     val tokens = io.max.paperplay.ui.theme.LocalModernTokens.current
     val scheme = MaterialTheme.colorScheme
-    val loader = LocalCoverLoader.current
     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
     val reducedTransparency = io.max.paperplay.ui.theme.LocalReducedTransparency.current
     val animating = playing && !reduceMotion && prefs.background == BgMode.Animated
@@ -123,7 +122,7 @@ internal fun ModernBackdropHost(
                         animationSpec = io.max.paperplay.ui.theme.motionEffectTween(io.max.paperplay.ui.theme.Motion.Effects.WashMs),
                         label = "modernAppBackdrop",
                     ) { uri ->
-                        val painter = if (uri != null) loader?.painter(uri, decodePx) else null
+                        val painter = backgroundPainter(uri, decodePx)
                         if (painter != null) {
                             Image(
                                 painter = painter,
@@ -214,13 +213,12 @@ private fun CoverWash(coverUri: String?, base: Color, dark: Boolean) {
 
 @Composable
 private fun CoverBlurLayer(prefs: UiPrefs, coverUri: String?, base: Color) {
-    val loader = LocalCoverLoader.current
     // Softness comes from decoding small (a small bitmap stretched to the screen is already soft); the GPU blur filter drew wrong colours on some
     // desktop drivers, so it is used only where glass effects are known to work.
     val blur = prefs.coverBgBlur
     val decode = coverBgDecodePx(blur)
     Crossfade(coverUri, Modifier.fillMaxSize(), animationSpec = io.max.paperplay.ui.theme.motionEffectTween(io.max.paperplay.ui.theme.Motion.Effects.WashMs), label = "coverBlur") { uri ->
-        val painter = if (uri != null) loader?.painter(uri, decode) else null
+        val painter = backgroundPainter(uri, decode)
         if (painter != null) {
             Image(
                 painter, null,
@@ -251,10 +249,24 @@ internal fun angledBrush(colors: List<Color>, angle: Float, w: Float, h: Float):
     return Brush.linearGradient(colors, Offset(cx - dx * r, cy - dy * r), Offset(cx + dx * r, cy + dy * r))
 }
 
+/**
+ * The picture behind the app, kept apart from the covers: those push it out of their shared memory after a while, and Android clears that
+ * memory in the background. Without it a rebuilt screen showed the plain base colour until the file was read again.
+ */
+private var heldBackground: Pair<String, androidx.compose.ui.graphics.painter.Painter>? = null
+
+@Composable
+private fun backgroundPainter(uri: String?, maxSide: Int): androidx.compose.ui.graphics.painter.Painter? {
+    if (uri == null) return null
+    val key = "$uri@$maxSide"
+    val loaded = LocalCoverLoader.current?.painter(uri, maxSide)
+    if (loaded != null) androidx.compose.runtime.SideEffect { heldBackground = key to loaded }
+    return loaded ?: heldBackground?.takeIf { it.first == key }?.second
+}
+
 @Composable
 private fun WallpaperLayer(prefs: UiPrefs, base: Color) {
-    val path = prefs.bgImage
-    val painter = if (path != null) LocalCoverLoader.current?.painter(path, 1920) else null
+    val painter = backgroundPainter(prefs.bgImage, 1920)
     if (painter != null) {
         val blur = prefs.bgBlur
         Image(

@@ -161,6 +161,9 @@ class BotSyncTransport(
             val high = settings.get(TgSyncKeys.BOT_HIGH)?.toLongOrNull() ?: 0L
             if (id > high && high > 0) settings.put(TgSyncKeys.BOT_HIGH, id.toString())
             last = listOf(SyncDoc(id, fileName, bytes.size.toLong())) + last.filter { it.messageId != id }
+            // Listing asks for known ids and the ids above [high] only: a new post missing here was never found again, so each change
+            // left another copy in the channel.
+            settings.put(TgSyncKeys.BOT_KNOWN, last.joinToString(",") { it.messageId.toString() })
             return id
         } finally {
             runCatching { Fs.deleteRecursively(dir) }

@@ -288,4 +288,35 @@ class StreamingTest {
         assertEquals(setOf(1L), asked)
         job.cancel(); pre.cancel()
     }
+
+    @Test
+    fun skippingStopsTheSongLeftBehindSoTheChosenOneGetsTheConnection() = runBlocking {
+        val fake = FakeTdNative { _, req ->
+            val id = req["file_id"]?.jsonPrimitive?.long?.toInt() ?: 0
+            when (req["@type"]!!.jsonPrimitive.content) {
+                "getMessage" -> listOf(messageReply(req, req["message_id"]!!.jsonPrimitive.long.toInt(), "/tmp/none", completed = false, size = 50_000_000L))
+                "getFileDownloadedPrefixSize" -> listOf(sizeReply(req, 0L))
+                "downloadFile" -> listOf(fileReply(req, id, "/tmp/none", completed = false, active = true, downloaded = 0L))
+                "cancelDownloadFile" -> listOf(okReply(req))
+                else -> emptyList()
+            }
+        }
+        val client = TdClient(TdRuntime(fake, scope, Dispatchers.IO), config).also { it.start() }
+        val resolver = TrackResolver({ client })
+        val songs = (1L..4L).map { song(it, size = 50_000_000L, durationSec = 200L) }
+        fun ids(type: String) = fake.sent.toList().filter { it["@type"]!!.jsonPrimitive.content == type }.map { it["file_id"]!!.jsonPrimitive.long }
+        val first = scope.launch { resolver.fullyDownload(songs.take(3)) }
+        kotlinx.coroutines.delay(500)
+        assertEquals(listOf(1L), ids("downloadFile"))
+        first.cancel()
+
+        // Skip from song 1 to song 2: song 1 is kept as the previous one, but its download stops.
+        resolver.window(songs[1], songs[2], playing = true, previous = songs[0])
+        val second = scope.launch { resolver.fullyDownload(songs.drop(1)) }
+        kotlinx.coroutines.delay(500)
+        assertTrue(1L in ids("cancelDownloadFile"))
+        assertFalse(2L in ids("cancelDownloadFile"))
+        assertEquals(listOf(1L, 2L), ids("downloadFile"))
+        second.cancel()
+    }
 }
