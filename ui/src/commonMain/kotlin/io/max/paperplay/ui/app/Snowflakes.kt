@@ -1,5 +1,7 @@
 package io.max.paperplay.ui.app
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -69,19 +71,59 @@ private var sharedSprites: SnowSprites? = null
 
 private var lastSnowFrame = 0L
 
-private val SNOW_GAP_NANOS = if (io.max.paperplay.ui.isPhone) 12_000_000L else 28_000_000L
+/** Time between two snow steps on a PC: 30 a second. */
+private const val PC_STEP_NANOS = 33_333_333L
+
+private var lastPcStep = 0L
+
+/** The PC's next snow step, while one of the snow loops waits for it; the others wait for the same one. */
+private var nextStep: CompletableDeferred<Long>? = null
+
+private const val SNOW_GAP_NANOS = 12_000_000L
 
 /**
  * Waits for the next frame snow moves in, and gives its time. Snow is slow, so it moves 60 times a second on a 120 Hz phone. On a PC every
  * step draws the whole window again, so there it moves 30 times a second; everything else keeps the full rate. All snow moves in the same frames, or the frames in between would be drawn after all.
  */
-internal suspend fun snowFrame(): Long {
+internal suspend fun snowFrame(): Long = if (io.max.paperplay.ui.isPhone) nextSnowFrame() else pcSnowStep()
+
+private suspend fun nextSnowFrame(): Long {
     while (true) {
         val now = androidx.compose.runtime.withFrameNanos { it }
         if (now == lastSnowFrame) return now
         if (now - lastSnowFrame !in 0L..SNOW_GAP_NANOS) { lastSnowFrame = now; return now }
     }
 }
+
+/**
+ * The PC sleeps to the next step and never asks for a frame: asking draws the whole window, and the snow that then moves draws it again, which
+ * made 60 draws a second of 30 steps. One loop sleeps and the others wait for its answer, so all snow moves in one draw. The time given
+ * is the planned one, not when Windows woke the loop, so flakes move evenly.
+ */
+internal suspend fun pcSnowStep(): Long {
+    while (true) {
+        val waiting = nextStep ?: break
+        val now = waiting.await()
+        if (now != NO_STEP) return now // else the loop that asked was stopped, so ask here
+    }
+    val mine = CompletableDeferred<Long>()
+    nextStep = mine
+    try {
+        val left = lastPcStep + PC_STEP_NANOS - System.nanoTime()
+        delay((left / 1_000_000).coerceAtLeast(1)) // always a wait, so the other loops can join this step
+        // More than a step late (the first one, or after a pause): start again from here.
+        val now = if (left < -PC_STEP_NANOS) System.nanoTime() else lastPcStep + PC_STEP_NANOS
+        lastPcStep = now
+        nextStep = null
+        mine.complete(now)
+        return now
+    } finally {
+        if (nextStep === mine) nextStep = null
+        mine.complete(NO_STEP)
+    }
+}
+
+private const val NO_STEP = -1L
 
 private fun Painter.toSprite(density: Density): ImageBitmap {
     val bitmap = ImageBitmap(SPRITE_PX, SPRITE_PX)
