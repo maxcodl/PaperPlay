@@ -30,7 +30,7 @@
     <application
         android:name=".PaperPlayApp"
         android:label="PaperPlay"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="${appIcon}"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <!-- Lets `adb shell simpleperf` profile the release build (shell only, nothing changes for users). -->

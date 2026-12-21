@@ -23,6 +23,9 @@ android {
         versionCode = rootProject.extra["appVersionCode"] as Int
         versionName = rootProject.extra["appVersion"] as String
         ndk { abiFilters += "arm64-v8a" }
+        // The launcher icon wears a cap while the Christmas season is on (paperplay.christmas in gradle.properties).
+        manifestPlaceholders["appIcon"] =
+            if (providers.gradleProperty("paperplay.christmas").get().toBooleanStrict()) "@mipmap/ic_launcher_christmas" else "@mipmap/ic_launcher"
     }
     signingConfigs {
         // Debug and release share one key, so a debug build installs over a release one and back.

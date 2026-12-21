@@ -7,10 +7,14 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
+// The app icons: with the cap while the Christmas season is on (paperplay.christmas in gradle.properties).
+val iconDir = file(if (providers.gradleProperty("paperplay.christmas").get().toBooleanStrict()) "icons/christmas" else "icons/plain")
+
 kotlin {
     jvm()
     jvmToolchain(17)
     sourceSets {
+        jvmMain { resources.srcDir(iconDir) }
         jvmMain.dependencies {
             implementation(project(":ui"))
             implementation(project(":core"))
@@ -97,7 +101,7 @@ val stagePackagingResources = tasks.register<Copy>("stagePackagingResources") {
         if (File(engine, "libengine.so").exists()) from(engine) { into("native"); include("libengine.so") }
         else logger.warn("engine/target/release/libengine.so not found; run cargo build --release in engine/")
         from("packaging/linux") { include("paperplay.desktop", "io.max.paperplay.metainfo.xml") }
-        from("src/jvmMain/resources") { include("icon.png") }
+        from(iconDir) { include("icon.png") }
     }
 }
 // libvlc 3 rescans every plugin at start unless plugins/plugins.dat exists. vlc-cache-gen.exe (from a local VLC install)
@@ -169,12 +173,12 @@ compose.desktop {
                 modules("jdk.security.auth")
             }
             windows {
-                iconFile.set(project.file("src/jvmMain/resources/app.ico"))
+                iconFile.set(iconDir.resolve("app.ico"))
                 menu = true
                 shortcut = true
             }
             linux {
-                iconFile.set(project.file("src/jvmMain/resources/icon.png"))
+                iconFile.set(iconDir.resolve("icon.png"))
                 packageName = "paperplay"
                 menuGroup = "AudioVideo"
                 appCategory = "AudioVideo"
