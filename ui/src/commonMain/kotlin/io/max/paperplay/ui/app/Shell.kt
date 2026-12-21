@@ -814,7 +814,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                             modifier = Modifier.animatedWidth(sidebarTarget).fillMaxHeight(),
                         )
                         Spacer(Modifier.width(12.dp))
-                        Box(Modifier.weight(1f).fillMaxHeight().deskCard()) {
+                        Box(Modifier.weight(1f).fillMaxHeight().snowCap(prefs.christmasOn, appShape(16.dp, CornerArea.Panels), seed = 5).deskCard()) {
                             val pad = 16.dp
                             val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
                             val density = androidx.compose.ui.platform.LocalDensity.current

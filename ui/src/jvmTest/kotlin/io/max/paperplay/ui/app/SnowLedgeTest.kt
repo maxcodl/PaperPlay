@@ -1,6 +1,7 @@
 package io.max.paperplay.ui.app
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SnowLedgeTest {
@@ -78,4 +79,15 @@ class SnowLedgeTest {
     }
 
     private fun abs(v: Float) = kotlin.math.abs(v)
+
+    @Test
+    fun snowKeepsItsShapeWhenTheEdgeResizes() {
+        val ledge = SnowLedge(400f, 20f, 1f, 7).apply { repeat(300) { advance(0.1f) } }
+        val wide = ledge.resized(600f, 20f, 7)
+        val mid = ledge.depth[ledge.columns / 2]
+        assertTrue(mid > 1f, "snow lay: $mid")
+        assertEquals(mid, wide.depth[wide.columns / 2], 0.5f)
+        val back = wide.resized(400f, 20f, 7)
+        for (i in 0 until ledge.columns) assertEquals(ledge.depth[i], back.depth[i], 1f)
+    }
 }

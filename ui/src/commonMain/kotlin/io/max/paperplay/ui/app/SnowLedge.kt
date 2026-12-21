@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -85,6 +84,20 @@ internal class SnowLedge(val width: Float, val radius: Float, val density: Float
     private var breakAt = nextBreak()
 
     fun x(column: Int) = (column * step).coerceAtMost(width)
+
+    /**
+     * The same snow on an edge that changed size: each column takes the depth at the same share of the old width, so a
+     * panel whose width animates keeps its snow instead of starting over; ends that became steeper shed it as usual.
+     * Falling pieces are dropped.
+     */
+    fun resized(width: Float, radius: Float, seed: Int): SnowLedge = SnowLedge(width, radius, density, seed).also { n ->
+        for (i in 0 until n.columns) {
+            val at = i.toFloat() / (n.columns - 1) * (columns - 1)
+            val lo = at.toInt().coerceAtMost(columns - 1)
+            val hi = (lo + 1).coerceAtMost(columns - 1)
+            n.depth[i] = depth[lo] + (depth[hi] - depth[lo]) * (at - lo)
+        }
+    }
 
     /** The deepest the snow gets before a piece of it breaks off: 7 to 10 dp, new each time. */
     private fun nextBreak() = (7f + 3f * random.nextFloat()) * density
@@ -235,32 +248,37 @@ internal fun Modifier.snowCap(on: Boolean, shape: Shape, seed: Int): Modifier {
     val layoutDirection = LocalLayoutDirection.current
     val still = io.max.paperplay.ui.theme.LocalReduceMotion.current
     val running = !still && io.max.paperplay.ui.rememberAppForeground()
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val ledge = remember(size, shape, density, seed) {
-        if (size.width == 0) return@remember null
-        val radius = when (val o = shape.createOutline(size.toSize(), layoutDirection, density)) {
-            is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
-            else -> 0f
-        }
-        // Starts with half a minute of snow already lying, none of it falling.
-        SnowLedge(size.width.toFloat(), radius, density.density, seed).apply { repeat(300) { advance(0.1f) }; falling.clear() }
-    }
+    var ledge by remember(shape, density, seed) { mutableStateOf<SnowLedge?>(null) }
     var frame by remember { mutableIntStateOf(0) }
-    LaunchedEffect(ledge, running) {
-        if (ledge == null || !running) return@LaunchedEffect
+    val shown = ledge
+    LaunchedEffect(shown, running) {
+        if (shown == null || !running) return@LaunchedEffect
         var last = kotlin.time.TimeSource.Monotonic.markNow()
         while (currentCoroutineContext().isActive) {
-            if (ledge.falling.isEmpty()) delay(100) else androidx.compose.runtime.withFrameNanos { }
+            if (shown.falling.isEmpty()) delay(100) else androidx.compose.runtime.withFrameNanos { }
             val now = kotlin.time.TimeSource.Monotonic.markNow()
-            ledge.advance(((now - last).inWholeMilliseconds / 1000f).coerceAtMost(0.1f))
+            shown.advance(((now - last).inWholeMilliseconds / 1000f).coerceAtMost(0.1f))
             last = now
             frame++
         }
     }
-    return onSizeChanged { size = it }.drawWithContent {
+    return onSizeChanged { size ->
+        if (size.width == 0) return@onSizeChanged
+        val radius = when (val o = shape.createOutline(size.toSize(), layoutDirection, density)) {
+            is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x
+            else -> 0f
+        }
+        val old = ledge
+        // A new modifier can report the same size again; keeping the ledge keeps what is falling.
+        if (old != null && old.width == size.width.toFloat() && old.radius == radius) return@onSizeChanged
+        ledge = if (old != null) old.resized(size.width.toFloat(), radius, seed)
+        // Starts with half a minute of snow already lying, none of it falling.
+        else SnowLedge(size.width.toFloat(), radius, density.density, seed).apply { repeat(300) { advance(0.1f) }; falling.clear() }
+    }.drawWithContent {
         drawContent()
         // Reading the frame count here redraws on each step without recomposing.
-        if (frame >= 0 && ledge != null) drawSnowLedge(ledge)
+        val l = ledge
+        if (frame >= 0 && l != null) drawSnowLedge(l)
     }
 }
 

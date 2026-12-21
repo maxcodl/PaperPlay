@@ -250,7 +250,7 @@ fun Sidebar(
     }
     DesktopScrollHost(
         sidebarScroll,
-        modifier.partSurface(LookGroup.Nav, scheme.surfaceContainerLow, barShape),
+        modifier.snowCap(prefs?.christmasOn == true, barShape, seed = 4).partSurface(LookGroup.Nav, scheme.surfaceContainerLow, barShape),
         showScrollbar = false,
     ) { scrollMod ->
         LazyColumn(scrollMod.padding(vertical = 8.dp), state = sidebarScroll) {
@@ -341,6 +341,7 @@ fun PlayerBar(
     fun shown(id: String) = prefs?.playerButton(id) ?: true
     BoxWithConstraints(
         modifier.fillMaxWidth().height(84.dp).padding(horizontal = if (carded) 8.dp else 0.dp, vertical = if (carded) 4.dp else 0.dp)
+            .snowCap(prefs?.christmasOn == true, if (carded) barShape else androidx.compose.ui.graphics.RectangleShape, seed = 3)
             .then(if (carded) Modifier.partSurface(LookGroup.Player, scheme.surfaceContainerLow, barShape) else Modifier)
             .padding(horizontal = 16.dp),
     ) {
