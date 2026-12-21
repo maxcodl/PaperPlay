@@ -115,8 +115,9 @@ class PlaylistAutoSync(
             for ((i, p) in lists.withIndex()) {
                 if (stopGen != gen) break
                 _progress.value = "Refreshing Spotify playlists ${i + 1} of ${lists.size}"
-                runCatching { importPlaylist(store, "${p.source_url}", http, official) }.onFailure { log("${p.name}: ${it.message}") }
+                runCatching { importPlaylist(store, "${p.source_url}", http, official, match = false) }.onFailure { log("${p.name}: ${it.message}") }
             }
+            if (lists.isNotEmpty()) reconcileImports(store)
         } finally {
             _progress.value = null
         }

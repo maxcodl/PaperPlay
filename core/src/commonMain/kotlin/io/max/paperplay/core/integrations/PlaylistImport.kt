@@ -350,13 +350,15 @@ private fun nextPosition(playlistId: Long) =
  * wait in its missing list until a matching song appears. A refresh only adds: tracks removed at
  * the source stay.
  *
- * [official] reads the whole list through the owner's Spotify login, when it can.
+ * [official] reads the whole list through the owner's Spotify login, when it can. [match] false leaves the matching to a caller that
+ * reads several playlists: [reconcileImports] goes through all of them each time.
  */
 suspend fun importPlaylist(
     store: ImportStore,
     link: String,
     http: HttpFetcher,
     official: (suspend (String) -> FetchedPlaylist?)? = null,
+    match: Boolean = true,
 ): ImportResult {
     val id = spotifyPlaylistId(link) ?: throw ImportError("That isn't a Spotify playlist link.")
     val whole = official?.invoke(id)
@@ -379,7 +381,7 @@ suspend fun importPlaylist(
             }
         }
     }
-    reconcileImports(store)
+    if (match) reconcileImports(store)
     stampSourceDates(store, playlistId, source.tracks)
     val missing = store.missing(playlistId)
     val distinct = source.tracks.map { it.key }.toSet().size
