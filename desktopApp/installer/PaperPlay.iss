@@ -21,7 +21,8 @@ PrivilegesRequired=lowest
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\PaperPlay.exe
-SetupIconFile=..\src\jvmMain\resources\app.ico
+; Staged by the Gradle task stageIcons: with the cap while paperplay.christmas is true.
+SetupIconFile=..\build\icons\app.ico
 OutputDir={#OutDir}
 OutputBaseFilename=PaperPlay-{#AppVersion}-setup
 Compression=lzma2/ultra64

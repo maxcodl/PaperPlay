@@ -323,9 +323,8 @@ jobs:
             mkdir -p "$work/usr/share/applications" "$work/usr/share/metainfo" "$work/usr/share/icons/hicolor/256x256/apps"
             cp desktopApp/packaging/linux/paperplay.desktop "$work/usr/share/applications/paperplay.desktop"
             cp desktopApp/packaging/linux/io.max.paperplay.metainfo.xml "$work/usr/share/metainfo/io.max.paperplay.metainfo.xml"
-            # The same icon the app uses: with the cap while paperplay.christmas is true (gradle.properties).
-            icons=plain; grep -qx 'paperplay.christmas=true' gradle.properties && icons=christmas
-            cp "desktopApp/icons/$icons/icon.png" "$work/usr/share/icons/hicolor/256x256/apps/paperplay.png"
+            # Staged by stageIcons: the same icon the app uses.
+            cp desktopApp/build/icons/icon.png "$work/usr/share/icons/hicolor/256x256/apps/paperplay.png"
             dpkg-deb -b "$work" "dist/PaperPlay-$v-linux-x64.deb"
             rm -rf "$work"
           fi

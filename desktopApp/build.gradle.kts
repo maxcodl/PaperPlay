@@ -65,7 +65,14 @@ fun vlcWanted(path: String): Boolean {
 val isWindowsHost = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 val isLinuxHost = System.getProperty("os.name").orEmpty().contains("linux", ignoreCase = true)
 
+// The chosen icons at one fixed place (build/icons) for the Windows installer script and the Linux package step in CI.
+val stageIcons = tasks.register<Sync>("stageIcons") {
+    from(iconDir)
+    into(layout.buildDirectory.dir("icons"))
+}
+
 val stagePackagingResources = tasks.register<Copy>("stagePackagingResources") {
+    dependsOn(stageIcons)
     doFirst { delete(packagingResources) } // Copy never removes stale files
     val targetOsDir = when {
         isWindowsHost -> "windows"
