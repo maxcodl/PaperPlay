@@ -5,6 +5,19 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
+// One switch for every Christmas piece (gradle.properties): written into a constant the app reads.
+val christmasSeason = providers.gradleProperty("paperplay.christmas").get().toBooleanStrict()
+val writeSeason = tasks.register("writeSeason") {
+    val dir = layout.buildDirectory.dir("generated/season/kotlin")
+    inputs.property("christmas", christmasSeason)
+    outputs.dir(dir)
+    doLast {
+        dir.get().file("io/max/paperplay/ui/app/Season.kt").asFile.apply { parentFile.mkdirs() }.writeText(
+            "package io.max.paperplay.ui.app\n\n/** Set by paperplay.christmas in gradle.properties. */\ninternal const val CHRISTMAS_SEASON = $christmasSeason\n",
+        )
+    }
+}
+
 kotlin {
     android {
         namespace = "io.max.paperplay.ui"
@@ -18,6 +31,7 @@ kotlin {
         compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
     sourceSets {
+        commonMain { kotlin.srcDir(writeSeason) }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

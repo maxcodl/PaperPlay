@@ -5,7 +5,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import java.time.LocalDate
 import java.time.ZoneOffset
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,8 @@ class ChristmasTest {
 
     @Test
     fun snowFallsOnlyWhileOn() {
+        // Only while the season is on (paperplay.christmas); seasonOverTurnsEverythingOff covers the rest of the year.
+        if (!CHRISTMAS_SEASON) return
         for (modern in listOf(false, true)) {
             assertEquals(0, brightPixels(christmas = false, modern = modern), "no snow when off (modern=$modern)")
             assertTrue(brightPixels(christmas = true, modern = modern) > 50, "snow drawn when on (modern=$modern)")
@@ -80,6 +84,8 @@ class ChristmasTest {
 
     @Test
     fun snowFallsWhileNoSongPlaysAndStopsWhenHidden() {
+        // Only while the season is on (paperplay.christmas); seasonOverTurnsEverythingOff covers the rest of the year.
+        if (!CHRISTMAS_SEASON) return
         assertTrue(snowMoves(visible = true), "snow should move with the song stopped")
         assertFalse(snowMoves(visible = false), "snow should stand still while the full player covers the page")
     }
@@ -91,7 +97,17 @@ class ChristmasTest {
     }
 
     @Test
+    fun seasonOverTurnsEverythingOff() {
+        if (CHRISTMAS_SEASON) return
+        val prefs = UiPrefs({ k -> if (k == "christmas") "true" else null }, { _, _ -> })
+        assertFalse(prefs.christmasOn)
+        assertTrue(white(bars(true)) == white(bars(false)))
+    }
+
+    @Test
     fun switchChoiceHoldsOverTheDefault() {
+        // Only while the season is on (paperplay.christmas); seasonOverTurnsEverythingOff covers the rest of the year.
+        if (!CHRISTMAS_SEASON) return
         val store = mutableMapOf<String, String>()
         val prefs = UiPrefs({ store[it] }, { k, v -> store[k] = v })
         prefs.putChristmas(false)
@@ -126,6 +142,12 @@ class ChristmasTest {
         }
     }
 
+    private fun white(px: androidx.compose.ui.graphics.PixelMap): Int {
+        var n = 0
+        for (x in 0 until px.width) for (y in 0 until px.height) { val c = px[x, y]; if (c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f) n++ }
+        return n
+    }
+
     /** The mini player and the bottom bar, drawn with the Christmas theme [christmas]; saved to SHOT when set. */
     private fun bars(christmas: Boolean, floating: Boolean = false): androidx.compose.ui.graphics.PixelMap {
         val prefs = UiPrefs({ k -> when (k) { "christmas" -> "$christmas"; "floating_nav" -> "$floating"; else -> null } }, { _, _ -> })
@@ -154,14 +176,46 @@ class ChristmasTest {
 
     @Test
     fun snowLiesOnTheBarsOnlyWhileOn() {
-        fun white(px: androidx.compose.ui.graphics.PixelMap): Int {
-            var n = 0
-            for (x in 0 until px.width) for (y in 0 until px.height) { val c = px[x, y]; if (c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f) n++ }
-            return n
-        }
+        // Only while the season is on (paperplay.christmas); seasonOverTurnsEverythingOff covers the rest of the year.
+        if (!CHRISTMAS_SEASON) return
         val off = white(bars(false))
         val on = white(bars(true))
         bars(true, floating = true)
+        assertTrue(on > off + 1000, "white pixels: on $on, off $off")
+    }
+
+    /** The PC sidebar, page panel and player bar with the theme [christmas]; saved to SHOT when set. */
+    private fun desk(christmas: Boolean): androidx.compose.ui.graphics.PixelMap {
+        val prefs = UiPrefs({ k -> if (k == "christmas") "$christmas" else null }, { _, _ -> })
+        val song = io.max.paperplay.ui.state.SongUi(id = "1", title = "Last Christmas", artist = "Wham!", durationSec = 240)
+        val scene = androidx.compose.ui.ImageComposeScene(width = 1100, height = 520, density = androidx.compose.ui.unit.Density(1f)) {
+            io.max.paperplay.ui.theme.PaperPlayTheme(dark = true, seed = CHRISTMAS_RED, dynamic = false, amoled = false, second = CHRISTMAS_GREEN) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalUiPrefs provides prefs) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background).padding(top = 24.dp)) {
+                        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.weight(1f).padding(8.dp)) {
+                            Sidebar("home", null, emptyList(), true, {}, {}, {}, {}, androidx.compose.ui.Modifier.width(220.dp).fillMaxHeight())
+                            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(8.dp))
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxHeight().snowCap(christmas, appShape(16.dp, CornerArea.Panels), seed = 5).deskCard())
+                        }
+                        PlayerBar(io.max.paperplay.ui.state.PlaybackUiState(current = song, playing = true, durationMs = 240_000), 0.8f, io.max.paperplay.ui.FakePlayerControls(), io.max.paperplay.ui.previewActions(), {})
+                    }
+                }
+            }
+        }
+        try {
+            scene.render()
+            val img = scene.render()
+            System.getenv("SHOT")?.let { java.io.File("$it-desk-$christmas.png").writeBytes(org.jetbrains.skia.Image.makeFromBitmap(org.jetbrains.skia.Bitmap.makeFromImage(img)).encodeToData()!!.bytes) }
+            return img.toComposeImageBitmap().toPixelMap()
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun snowLiesOnThePcPanelsOnlyWhileOn() {
+        val off = white(desk(false))
+        val on = white(desk(true))
         assertTrue(on > off + 1000, "white pixels: on $on, off $off")
     }
 
