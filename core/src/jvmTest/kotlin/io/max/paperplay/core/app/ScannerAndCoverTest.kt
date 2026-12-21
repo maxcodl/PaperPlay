@@ -345,6 +345,80 @@ class ScannerAndCoverTest {
         assertEquals("itunes", s3.metadata_source)
     }
 
+    /** The online search knows the song on another album. Its cover must not replace the one the song was posted with. */
+    private var onlineAsked = 0
+
+    private suspend fun coverAfterUpgrade(online: ByteArray?, thumbEdge: Int): Song {
+        val dataDir = Files.createTempDirectory("pp-covers").toFile().apply { deleteOnExit() }.absolutePath
+        val thumb = File("$dataDir/td_thumb.jpg").apply { writeBytes(CoverImages.shrink(bigJpeg(900, 900, seed = 1), thumbEdge, 80)!!) }
+        val audio = File("$dataDir/song.mp3")
+        val (db, repo) = newRepo()
+        insertSong(db, 1, title = "Midnight City", artist = "M83", duration = 243L)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val http = object : HttpFetcher {
+            override suspend fun send(request: HttpRequest): HttpResponse = when {
+                request.url.startsWith("https://api.deezer.com/search") -> HttpResponse(200, mapOf("content-type" to "application/json"),
+                    """{"data":[{"title":"Midnight City","duration":243,"artist":{"name":"M83"},"album":{"title":"Other","cover_xl":"https://cdn.example/deezer.jpg"}}]}""".encodeToByteArray())
+                request.url == "https://cdn.example/deezer.jpg" -> { asked.incrementAndGet(); HttpResponse(200, mapOf("content-type" to "image/jpeg"), online ?: ByteArray(0)) }
+                else -> HttpResponse(404, emptyMap(), ByteArray(0))
+            }
+        }
+        val fakeTd = FakeTdNative { _, req ->
+            val extra = req["@extra"]
+            fun file(id: Long) = buildJsonObject {
+                put("@type", "file"); extra?.let { put("@extra", it) }; put("id", id)
+                put("local", buildJsonObject {
+                    if (id == 91L) { put("path", thumb.absolutePath); put("is_downloading_completed", true) }
+                    else { put("path", audio.absolutePath); put("downloaded_prefix_size", audio.length()); put("downloaded_size", audio.length()) }
+                })
+            }
+            when (req["@type"]!!.jsonPrimitive.content) {
+                "getMessage" -> listOf(buildJsonObject {
+                    put("@type", "message"); extra?.let { put("@extra", it) }
+                    put("content", buildJsonObject {
+                        put("@type", "messageAudio")
+                        put("audio", buildJsonObject { put("album_cover_thumbnail", buildJsonObject { put("file", file(91)) }); put("audio", buildJsonObject { put("id", 92) }) })
+                    })
+                })
+                "downloadFile" -> listOf(file(req["file_id"]!!.jsonPrimitive.long))
+                else -> listOf(buildJsonObject { put("@type", "error"); put("code", 404); put("message", "not faked"); extra?.let { put("@extra", it) } })
+            }
+        }
+        val client = TdClient(TdRuntime(fakeTd, scope, Dispatchers.IO), config).also { it.start() }
+        val covers = CoverService(dataDir = dataDir, td = { client }, repo = repo, http = http, scope = scope, requestPauseMs = 0L, backgroundPauseMs = 0L, debounceMs = 0L, startDelayMs = 0L)
+        covers.prioritize(listOf(repo.songByUniqueId("u1")!!))
+        await { repo.songByUniqueId("u1")?.cover_path != null && (thumbEdge >= 500 || asked.get() > 0) }
+        delay(700)
+        onlineAsked = asked.get()
+        return repo.songByUniqueId("u1")!!
+    }
+
+    private fun shows(song: Song, picture: ByteArray) =
+        samePicture(CoverImages.pixels(File(song.cover_path!!).readBytes())!!, CoverImages.pixels(picture)!!)
+
+    @Test
+    fun anotherAlbumsCoverFromTheSearchDoesNotReplaceTheSongsOwn(): Unit = runBlocking {
+        val other = bigJpeg(1000, 1000, seed = 3)
+        val song = coverAfterUpgrade(other, thumbEdge = 90)
+        assertTrue(shows(song, bigJpeg(900, 900, seed = 1)))
+        assertTrue(!shows(song, other))
+    }
+
+    @Test
+    fun aFullSizeTelegramCoverIsKeptWithoutAnOnlineSearch(): Unit = runBlocking {
+        val song = coverAfterUpgrade(bigJpeg(1000, 1000, seed = 3), thumbEdge = 600)
+        assertEquals(0, onlineAsked)
+        assertTrue(song.cover_hi_res)
+        assertTrue(shows(song, bigJpeg(900, 900, seed = 1)))
+    }
+
+    @Test
+    fun aLargerCopyOfTheSamePictureStillReplacesTheThumbnail(): Unit = runBlocking {
+        val song = coverAfterUpgrade(bigJpeg(1000, 1000, seed = 1), thumbEdge = 90)
+        assertTrue(song.cover_hi_res)
+        assertEquals(1000, CoverImages.pixels(File(song.cover_path!!).readBytes())!!.longest)
+    }
+
     @Test
     fun coverServiceRespectsLookupsSetting(): Unit = runBlocking {
         val dataDir = Files.createTempDirectory("pp-nolookup").toFile().apply { deleteOnExit() }.absolutePath

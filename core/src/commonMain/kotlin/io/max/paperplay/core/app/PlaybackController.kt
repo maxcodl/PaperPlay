@@ -1102,17 +1102,10 @@ class PlaybackController(
         }
     }
 
-    /** Swaps in a newer copy of a queued song (same unique id) without touching playback, e.g. tags read from a preview's file. */
-    fun refreshQueued(song: Song) = command {
-        original = original.map { if (it.unique_id == song.unique_id) song else it }
-        entries = entries.map { if (it.song.unique_id == song.unique_id) QueueEntry(song, it.tag, it.userPinned) else it }
-        meta.update { m -> Meta(m.queue.map { if (it.unique_id == song.unique_id) song else it }, m.shuffleMode, m.smartMode, m.tags, m.repeat, m.error) }
-    }
-
     /**
-     * Takes the newer rows ([rows], by unique id) of queued songs whose title, artist or cover changed (song info, a new cover, a sync),
+     * Takes the newer rows ([rows], by unique id) of queued songs whose title, artist, album or cover changed (song info, a new cover, a sync, a preview's own tags),
      * and gives the engine the new ones, so the media notification shows what the player screen shows. Playback is not touched, and
-     * no running command is cancelled (unlike [refreshQueued], this does not go through [command]).
+     * no running command is cancelled (this does not go through [command]).
      */
     fun refreshFrom(rows: Map<String, Song>) {
         scope.launch {
@@ -1120,7 +1113,7 @@ class PlaybackController(
                 val changed = HashMap<String, Song>()
                 for (e in entries) {
                     val now = rows[e.song.unique_id] ?: continue
-                    if (now.title != e.song.title || now.artist != e.song.artist || now.cover_path != e.song.cover_path) changed[now.unique_id] = now
+                    if (now.title != e.song.title || now.artist != e.song.artist || now.album != e.song.album || now.cover_path != e.song.cover_path) changed[now.unique_id] = now
                 }
                 if (changed.isEmpty()) return@withLock
                 original = original.map { changed[it.unique_id] ?: it }

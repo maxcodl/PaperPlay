@@ -57,7 +57,7 @@ internal fun SongInfoHeader(song: SongUi, onDismiss: () -> Unit) {
             CoverImage(song.coverUri, song.id, size = 72.dp, radius = 12.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(song.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
-                ArtistLinks(song.artist, MaterialTheme.typography.bodyLarge, scheme.primary)
+                ArtistLinks(song.artist, MaterialTheme.typography.bodyLarge, scheme.primary, title = song.title)
                 if (song.album.isNotBlank()) AlbumLink(song.album, MaterialTheme.typography.bodyMedium, scheme.onSurfaceVariant)
             }
         }

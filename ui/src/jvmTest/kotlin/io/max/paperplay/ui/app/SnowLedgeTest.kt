@@ -2,6 +2,7 @@ package io.max.paperplay.ui.app
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SnowLedgeTest {
@@ -36,6 +37,34 @@ class SnowLedgeTest {
             }
         }
         assertTrue(landed > 10, "$landed flakes landed in two minutes")
+    }
+
+    @Test
+    fun aShakeTakesAllSnowAndItBuildsUpAgain() {
+        for (from in listOf(FLAKE_FROM_DP, 0f)) { // in the open, and under another bar
+            val l = ledge().apply { lieDown(); fallDp = from }
+            val before = l.total()
+            l.shakeOff(seen = true)
+            assertTrue(l.total() == 0f && l.falling.size in 10..120, "$from: ${l.falling.size} pieces")
+            repeat(20) { l.advance(0.1f) }
+            assertTrue(l.falling.isEmpty(), "$from: pieces left")
+            repeat(3000) { l.advance(0.1f) }
+            assertTrue(l.total() > before * 0.4f, "$from: ${l.total()} of $before came back")
+            if (from == 0f) assertTrue(l.resting, "sheltered snow never comes to rest again")
+        }
+        val hidden = ledge().apply { lieDown(); shakeOff(seen = false) }
+        assertTrue(hidden.total() == 0f && hidden.falling.isEmpty())
+    }
+
+    @Test
+    fun onlyARealShakeCounts() {
+        val d = io.max.paperplay.ui.ShakeDetector()
+        // Walking, then one knock on the table.
+        for (t in 0L..5_000L step 40L) assertFalse(d.onReading(0f, 9.8f + 4f * kotlin.math.sin(t / 80f), 0f, t))
+        assertFalse(d.onReading(0f, 0f, 30f, 5_040L)); assertFalse(d.onReading(0f, 0f, 25f, 5_080L))
+        // Shaken from side to side four times a second.
+        val hits = (7_000L..8_400L step 40L).count { t -> d.onReading(28f * kotlin.math.sin(t * 0.0251f), 9.8f, 0f, t) }
+        assertTrue(hits == 1, "$hits")
     }
 
     /** The mini player catches the flakes, so none pass its snow on the way to the bar below. */

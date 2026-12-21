@@ -239,11 +239,29 @@ class CoreBackend(val services: AppServices) : PlayerControls {
 
     fun setHideRepeats(on: Boolean) = services.setHideRepeats(on)
 
+    val hideOtherChatRepeats: StateFlow<Boolean> = services.hideOtherChatRepeats
+
+    fun setHideOtherChatRepeats(on: Boolean) = services.setHideOtherChatRepeats(on)
+
     /** The repeats to leave out, or null when they show. Worked out once per library change, off the screen thread. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val hiddenRepeats: StateFlow<Set<String>?> = services.hideRepeats.flatMapLatest { on ->
-        if (!on) flowOf(null) else repo.allSongs().map { io.max.paperplay.core.dupes.repeatsToHide(it, io.max.paperplay.core.dupes.DefaultSongRules) }
+    private val hiddenRepeats: StateFlow<Set<String>?> = combine(services.hideRepeats, services.hideOtherChatRepeats) { all, others -> all to others }.flatMapLatest { (all, others) ->
+        if (all || others) repo.allSongs().map { hiddenIn(it, all, others) } else flowOf(null)
     }.flowOn(Dispatchers.Default).stateIn(services.scope, SharingStarted.Eagerly, null)
+
+    /** The songs of [songs] to leave out because [songs] has another copy of them. */
+    private fun hiddenIn(songs: List<Song>, all: Boolean, others: Boolean): Set<String> {
+        val rules = io.max.paperplay.core.dupes.DefaultSongRules
+        if (all) return io.max.paperplay.core.dupes.repeatsToHide(songs, rules)
+        return if (others) mainChatId()?.let { io.max.paperplay.core.dupes.otherChatsToHide(songs, rules, it) }.orEmpty() else emptySet()
+    }
+
+    /** Lists the owner made (favorites, playlists, recents): a copy is hidden only when the same list has another one, or the song would be gone from it. */
+    private fun Flow<List<Song>>.shownInOwnList(): Flow<List<Song>> =
+        combine(this, services.offline, services.hideRepeats, services.hideOtherChatRepeats) { l, off, all, others ->
+            val hidden = hiddenIn(l, all, others)
+            l.filter { it.unique_id !in hidden && (!off || services.playsOffline(it)) }
+        }.flowOn(Dispatchers.Default)
 
     private fun Flow<List<Song>>.shown(): Flow<List<Song>> =
         combine(this, services.offline, hiddenRepeats) { l, off, hidden ->
@@ -295,12 +313,12 @@ class CoreBackend(val services: AppServices) : PlayerControls {
     val telegram: StateFlow<List<TelegramList>> = library.map { telegramLists() }.conflate()
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val favorites: StateFlow<List<SongUi>> = repo.favorites().shown()
+    val favorites: StateFlow<List<SongUi>> = repo.favorites().shownInOwnList()
         .onEach { if (it.isNotEmpty()) services.covers.prioritize(it.take(20)) }
         .map { it.map(Song::toUi) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val recents: StateFlow<List<SongUi>> = repo.recents(30).shown()
+    val recents: StateFlow<List<SongUi>> = repo.recents(30).shownInOwnList()
         .onEach { if (it.isNotEmpty()) services.covers.prioritize(it.take(20)) }
         .map { it.map(Song::toUi) }
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -2266,7 +2284,7 @@ class CoreBackend(val services: AppServices) : PlayerControls {
     fun artist(name: String): Flow<List<SongUi>> = repo.artist(name).shown()
         .onEach { if (it.isNotEmpty()) services.covers.prioritize(it.take(30)) }
         .map { it.map(Song::toUi) }.flowOn(Dispatchers.Default)
-    fun playlist(id: Long): Flow<List<SongUi>> = repo.playlistSongs(id).shown()
+    fun playlist(id: Long): Flow<List<SongUi>> = repo.playlistSongs(id).shownInOwnList()
         .onEach { if (it.isNotEmpty()) services.covers.prioritize(it.take(30)) }
         .map { songs ->
             // Spotify's added date, when the import has it, so "Date added" sorts like Spotify.
@@ -2815,9 +2833,19 @@ internal class LazySongs(private val rows: List<Song>, private val extra: List<S
     override fun hashCode() = System.identityHashCode(this)
 }
 
-/** The cleaned artists of a credit ("Ruka, Laala Manaka (CV: X)" -> Ruka, Laala Manaka); the whole credit cleaned when it does not split. */
-internal fun creditArtists(credit: String): List<String> =
-    io.max.paperplay.core.metadata.splitArtistsClean(credit).ifEmpty { listOf(io.max.paperplay.core.metadata.cleanArtistName(credit)).filter { it.isNotBlank() } }
+/** How well a song's cover stands for [artist]: 0 a song of their own, 1 the main name of a shared credit, 2 a guest on someone else's song. */
+internal fun coverRank(artist: String, credit: List<String>): Int = when {
+    !credit.firstOrNull().equals(artist, ignoreCase = true) -> 2
+    credit.size > 1 -> 1
+    else -> 0
+}
+
+/**
+ * The cleaned artists of a credit ("Ruka, Laala Manaka (CV: X)" -> Ruka, Laala Manaka); the whole credit cleaned when it does not split.
+ * With the song's [title], also the guests only the title names ("(feat. X)").
+ */
+internal fun creditArtists(credit: String, title: String = ""): List<String> =
+    io.max.paperplay.core.metadata.songArtists(credit, title).ifEmpty { listOf(io.max.paperplay.core.metadata.cleanArtistName(credit)).filter { it.isNotBlank() } }
 
 /** Songs, newest post, plays and favourites of a group, for sorting and filters. */
 private fun stats(list: List<Song>, base: GroupUi): GroupUi =
@@ -2833,14 +2861,16 @@ private fun artistGroups(songs: List<Song>): List<GroupUi> {
     val single = LinkedHashMap<String, Pair<String, MutableList<Song>>>()
     val shared = LinkedHashMap<String, Pair<String, MutableList<Song>>>()
     val alone = HashSet<String>()
+    val credits = HashMap<String, List<String>>()
     for (s in songs) {
-        val names = creditArtists(s.artist)
+        val names = creditArtists(s.artist, s.title)
+        credits[s.unique_id] = names
         for (n in names) single.getOrPut(n.lowercase()) { n to mutableListOf() }.second += s
         if (names.size == 1) alone += names[0].lowercase()
         if (names.size > 1) names.joinToString(" & ").let { c -> shared.getOrPut(c.lowercase()) { c to mutableListOf() }.second += s }
     }
     fun make(map: Map<String, Pair<String, MutableList<Song>>>, combined: Boolean) = map.values.map { (name, list) ->
-        stats(list, GroupUi(if (combined) "combo:$name" else name, name, songsLabel(list.size), covers(list), combined = combined, solo = combined || name.lowercase() in alone))
+        stats(list, GroupUi(if (combined) "combo:$name" else name, name, songsLabel(list.size), covers(if (combined) list else list.sortedBy { coverRank(name, credits.getValue(it.unique_id)) }), combined = combined, solo = combined || name.lowercase() in alone))
     }
     return (make(single, false) + make(shared, true)).sortedBy { io.max.paperplay.core.metadata.nameSortKey(it.name) }
 }

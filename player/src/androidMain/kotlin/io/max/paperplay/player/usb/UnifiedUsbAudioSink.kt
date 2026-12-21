@@ -38,9 +38,33 @@ internal object NativeCoarseUsbSessionApi : CoarseUsbSessionApi {
         clockSourceId: Int,
         hasHardwareVolume: Boolean,
         featureUnitId: Int,
-    ): Long = UsbEngineNative.sessionOpen(
-        fd, controlIface, streamingIface, isUac2, clockSourceId, hasHardwareVolume, featureUnitId,
-    )
+    ): Long {
+        fun take() = UsbEngineNative.sessionOpen(fd, controlIface, streamingIface, isUac2, clockSourceId, hasHardwareVolume, featureUnitId)
+        val handle = take()
+        if (handle <= 0L || !hasHardwareVolume) return handle
+        val levels = (0..2).mapNotNull { ch ->
+            UsbEngineNative.sessionReadVolume(handle, featureUnitId, controlIface, ch).takeIf { it >= 0 }?.let { ch to it.toShort().toInt() }
+        }.toMap()
+        val own = ownLevel?.taken(dac, levels) ?: return handle
+        PlayLog.log("usb", "The DAC kept a volume from a killed app ($levels); putting back its own ($own)")
+        own.forEach { (ch, raw) -> UsbEngineNative.sessionApplyVolume(handle, featureUnitId, controlIface, ch, raw, false) }
+        // The driver puts back what it reads when it takes the DAC, so it must read again.
+        UsbEngineNative.sessionClose(handle)
+        return take()
+    }
+
+    /** Vendor and product id of the DAC that is opened next. */
+    @Volatile
+    var dac = ""
+
+    private val ownLevel by lazy {
+        PlaybackCore.appContext?.getSharedPreferences("paperplay_prefs", Context.MODE_PRIVATE)?.let { sp ->
+            DacOwnLevel(object : io.max.paperplay.player.PrefKeyValueStore {
+                override fun get(key: String): String? = sp.getString(key, null)
+                override fun set(key: String, value: String) { sp.edit().putString(key, value).apply() }
+            })
+        }
+    }
 
     override fun reconfigure(
         handle: Long,
@@ -93,7 +117,10 @@ internal object NativeCoarseUsbSessionApi : CoarseUsbSessionApi {
     override fun flush(handle: Long): Int = UsbEngineNative.sessionFlush(handle)
     override fun escalateCushionAndResync(handle: Long): Int = UsbEngineNative.sessionEscalateAndResync(handle)
     override fun getStats(handle: Long, outStats: LongArray): Int = UsbEngineNative.sessionGetStats(handle, outStats)
-    override fun close(handle: Long) = UsbEngineNative.sessionClose(handle)
+    override fun close(handle: Long) {
+        UsbEngineNative.sessionClose(handle)
+        ownLevel?.givenBack()
+    }
 }
 
 /**
@@ -622,6 +649,7 @@ class UnifiedUsbAudioSink internal constructor(
             volumeChannels = volChannels,
             epAttributes = epAttr,
         )
+        NativeCoarseUsbSessionApi.dac = "${connected.device.vendorId}:${connected.device.productId}"
         var ok = openOn(connected.connection.fileDescriptor)
         if (!ok && !isDoP) {
             // A replugged DAC comes back under the same id, so the connection kept here can be the dead one: open a new one and try once more.

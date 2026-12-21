@@ -8,11 +8,42 @@ expect object CoverImages {
      */
     fun shrink(bytes: ByteArray, maxEdge: Int, quality: Int): ByteArray?
 
+    /** The picture's pixels, at a fraction of its size when it is large; null when it cannot be read. */
+    fun pixels(bytes: ByteArray): CoverPixels?
+
     /** The whole file, or null when it cannot be read. */
     fun readFile(path: String): ByteArray?
 
     /** The files directly in [dir] with their last-changed time in milliseconds; empty when the folder is missing. */
     fun listFiles(dir: String): List<Pair<String, Long>>
+}
+
+/** [argb] is [width] x [height]; [longest] is the longest side of the picture itself, before any scaling down. */
+class CoverPixels(val width: Int, val height: Int, val argb: IntArray, val longest: Int)
+
+/** The average colour of each field of an 8 x 8 grid over the picture: the same for any size of one picture. */
+internal fun coverGrid(p: CoverPixels): IntArray {
+    val sums = LongArray(64 * 3)
+    val counts = IntArray(64)
+    for (y in 0 until p.height) for (x in 0 until p.width) {
+        val cell = y * 8 / p.height * 8 + x * 8 / p.width
+        val c = p.argb[y * p.width + x]
+        sums[cell * 3] += (c shr 16 and 0xff).toLong()
+        sums[cell * 3 + 1] += (c shr 8 and 0xff).toLong()
+        sums[cell * 3 + 2] += (c and 0xff).toLong()
+        counts[cell]++
+    }
+    return IntArray(64 * 3) { i -> (sums[i] / maxOf(1, counts[i / 3])).toInt() }
+}
+
+/**
+ * Whether two files show the same picture at different sizes. Measured on 700 covers: a 40 px copy differs by 6 at most, and of
+ * 232,000 pairs of different covers 0.02% differ by less than 15.
+ */
+internal fun samePicture(a: CoverPixels, b: CoverPixels): Boolean {
+    val x = coverGrid(a)
+    val y = coverGrid(b)
+    return x.indices.sumOf { kotlin.math.abs(x[it] - y[it]) } < 15 * x.size
 }
 
 /** Longest side of a stored cover. The biggest place a cover is drawn is the full player, which needs about this much on a phone. */

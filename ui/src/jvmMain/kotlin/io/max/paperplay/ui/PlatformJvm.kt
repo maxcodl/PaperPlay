@@ -168,3 +168,6 @@ actual fun nowMoment(): io.max.paperplay.core.recs.Moment {
     val t = java.time.LocalDateTime.now()
     return io.max.paperplay.core.recs.Moment(System.currentTimeMillis(), t.year, t.monthValue, t.dayOfMonth, t.hour)
 }
+
+@Composable
+actual fun ShakeEffect(on: Boolean, onShake: () -> Unit) = Unit

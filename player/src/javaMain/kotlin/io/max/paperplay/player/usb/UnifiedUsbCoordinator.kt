@@ -25,6 +25,9 @@ interface UsbSystemOps {
     fun acquireStreamingWakeLock(owner: String) {}
     fun releaseStreamingWakeLock(owner: String) {}
     fun setSilentKeepAliveActive(active: Boolean) {}
+
+    /** Makes the phone's own sound work through the DAC again without a replug and tells [done] if it did. False when this phone can't. */
+    fun restartSystemSound(done: (Boolean) -> Unit): Boolean = false
 }
 
 /** Metadata-only representation of an attached USB device (no openDevice required). */
@@ -75,6 +78,7 @@ class UnifiedUsbCoordinator(
     /** True once Bit-perfect is off again after using the DAC on a phone that stays silent until it is replugged. */
     val replugNeeded: StateFlow<Boolean> = _replugNeeded
     private var usedSincePlugged = false
+    private var modeChanges = 0
 
     @Volatile
     var activeHandle: Long = 0L
@@ -201,11 +205,18 @@ class UnifiedUsbCoordinator(
 
     fun onModeChanged(newMode: BitPerfectMode) {
         _mode.value = newMode
+        val change = ++modeChanges
         if (newMode == BitPerfectMode.OFF) {
             _pendingHint.value = null
             releaseClaim("Bit-perfect turned off")
             setStatus(BitPerfectStatus.Off)
-            _replugNeeded.value = systemNeedsReplug && usedSincePlugged
+            if (!systemNeedsReplug || !usedSincePlugged) return
+            val restarting = ops.restartSystemSound { worked ->
+                if (change != modeChanges) return@restartSystemSound // switched again meanwhile
+                if (worked) usedSincePlugged = false
+                _replugNeeded.value = !worked && usedSincePlugged
+            }
+            if (!restarting) _replugNeeded.value = true
         } else {
             _replugNeeded.value = false
             _pendingHint.value?.let { hintTracker.markHintShown(it.vidPid) }

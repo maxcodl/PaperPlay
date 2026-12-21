@@ -392,7 +392,7 @@ fun SongMenu(
             // Each artist of the credit and the album open their own page.
             val openDetail = io.max.paperplay.ui.app.LocalOpenDetail.current
             if (openDetail != null) {
-                io.max.paperplay.ui.app.creditArtists(song.artist).forEach { a -> item("Go to $a") { openDetail(io.max.paperplay.ui.app.Detail.Artist(a)) } }
+                io.max.paperplay.ui.app.creditArtists(song.artist, song.title).forEach { a -> item("Go to $a") { openDetail(io.max.paperplay.ui.app.Detail.Artist(a)) } }
                 // The album's own name, as on its page: "Jailer 2", not "Jailer 2 (Original Motion Picture Soundtrack)".
                 val album = io.max.paperplay.core.metadata.cleanAlbumName(song.album)
                 if (album.isNotBlank()) item("Go to album $album") { openDetail(io.max.paperplay.ui.app.Detail.Album(album)) }

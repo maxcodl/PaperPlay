@@ -215,23 +215,23 @@ class CoverSources(
 
     // Choosing
 
-    /** The largest cover among [candidates], all fetched at once; null when none is an image. */
-    suspend fun best(candidates: List<CoverCandidate>): CoverImage? {
+    /** The largest cover among [candidates] that [accept] takes, all fetched at once; null when none is an image. */
+    suspend fun best(candidates: List<CoverCandidate>, accept: (ByteArray) -> Boolean = { true }): CoverImage? {
         if (candidates.isEmpty()) return null
         val images = coroutineScope { candidates.map { c -> async { safely { listOfNotNull(fetch(c)) } } }.awaitAll() }.flatten()
-        return images.maxByOrNull { it.pixels }
+        return images.filter { accept(it.bytes) }.maxByOrNull { it.pixels }
     }
 
     /**
      * Quick path for bulk fills: the song's own stored sources first and, when one gives at least
      * [goodEnoughPx], nothing else is asked. Otherwise every source is asked at once and the largest wins.
      */
-    suspend fun find(q: CoverQuery, lookups: Boolean = true, goodEnoughPx: Int = 500 * 500): CoverImage? {
+    suspend fun find(q: CoverQuery, lookups: Boolean = true, goodEnoughPx: Int = 500 * 500, accept: (ByteArray) -> Boolean = { true }): CoverImage? {
         val own = safely { stored(q) }
-        val first = if (own.isEmpty()) null else best(own)
+        val first = if (own.isEmpty()) null else best(own, accept)
         if (first != null && first.pixels >= goodEnoughPx) return first
         val rest = candidates(q, lookups).filter { c -> own.none { it.urls.first() == c.urls.first() } }
-        val other = best(rest)
+        val other = best(rest, accept)
         return listOfNotNull(first, other).maxByOrNull { it.pixels }
     }
 

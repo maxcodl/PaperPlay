@@ -31,6 +31,10 @@ expect fun rememberQrScanner(onResult: (String) -> Unit): (() -> Unit)?
 @Composable
 expect fun rememberAppForeground(): Boolean
 
+/** Calls [onShake] when the phone is shaken while [on]. Does nothing on a PC. */
+@Composable
+expect fun ShakeEffect(on: Boolean, onShake: () -> Unit)
+
 /** Calls [onBack] when the mouse back button is pressed. Does nothing on a phone. */
 expect fun androidx.compose.ui.Modifier.mouseBackButton(onBack: () -> Unit): androidx.compose.ui.Modifier
 

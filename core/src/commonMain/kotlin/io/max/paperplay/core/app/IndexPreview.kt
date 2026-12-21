@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Plays a song of the chat index without adding it to the library. The account streams it; the tiny cover Telegram keeps in the
- * post is written to a temporary file until the file itself is down, then the file's own tags and cover replace it ([fromFile]).
+ * post is written to a temporary file until the start of the file is down, then the file's own tags and cover replace it ([onFile]).
  * When nothing is playing and [ttlMs] (a day) has passed, previewed songs that did not reach the library lose their cover files
  * and the account's downloaded audio is cleared, so replaying within the day needs no download.
  */
@@ -22,6 +22,8 @@ class IndexPreview(
     private val streaming: () -> Boolean,
     private val busy: () -> Boolean,
     private val clearDownloads: suspend () -> Unit,
+    /** A library song uses this cover file. */
+    private val coverUsed: (String) -> Boolean,
     scope: CoroutineScope,
     private val clock: () -> Long,
     private val ttlMs: Long = 24 * 60 * 60_000L,
@@ -30,6 +32,7 @@ class IndexPreview(
 
     init {
         scope.launch {
+            runCatching { removeLeftovers() }
             while (true) {
                 delay(60_000)
                 sweep()
@@ -50,17 +53,41 @@ class IndexPreview(
 
     private val songs = HashMap<String, Song>()
     private val fromFile = HashMap<String, Song>()
+    private val triedAt = HashMap<String, Long>()
+
+    /**
+     * News about the file of [uniqueId]: its first [have] bytes are at [path]. The cover sits at the start of most files, so it is
+     * looked for at 512 KB, at every doubling after that, and once more when the file is [complete]. Returns the song when it changed.
+     */
+    fun onFile(uniqueId: String, path: String, have: Long, complete: Boolean, read: (Long, Int) -> ByteArray): Song? {
+        synchronized(seen) {
+            if (uniqueId !in seen || uniqueId in fromFile) return null
+            if (!complete && have < (triedAt[uniqueId]?.times(2) ?: FIRST_TRY_BYTES)) return null
+            triedAt[uniqueId] = have
+        }
+        return fromFile(uniqueId, path, have, needCover = !complete, read)
+    }
+
+    private fun filePicture(uniqueId: String) = "$dir/${uniqueId.filter { it.isLetterOrDigit() }}_file.jpg"
+
+    /** Pictures of an earlier run: [seen] is empty after a restart, so [sweep] does not know them. */
+    internal fun removeLeftovers() {
+        for ((path, modified) in CoverImages.listFiles(dir)) {
+            if (clock() - modified > ttlMs && !coverUsed(path)) runCatching { Fs.deleteRecursively(path) }
+        }
+    }
 
     /**
      * The previewed song with the title, artist, album, year, genre and cover read from its downloaded file at [path] (the post's
-     * own names stay where the file has none). Null when [uniqueId] is not a preview or the file has no tags.
+     * own names stay where the file has none). Null when [uniqueId] is not a preview, the file has no tags, or [needCover] and no whole cover is in the first [length] bytes.
      */
-    fun fromFile(uniqueId: String, path: String, length: Long, read: (Long, Int) -> ByteArray): Song? {
+    private fun fromFile(uniqueId: String, path: String, length: Long, needCover: Boolean, read: (Long, Int) -> ByteArray): Song? {
         if (!isPreview(uniqueId)) return null
         val song = synchronized(seen) { songs[uniqueId] } ?: return null
         val tags = runCatching { io.max.paperplay.core.metadata.readEmbeddedTags(io.max.paperplay.core.metadata.TagSource(length, read)) }.getOrNull() ?: return null
+        if (needCover && tags.cover == null) return null
         val cover = tags.cover?.let { bytes ->
-            val p = "$dir/${uniqueId.filter { it.isLetterOrDigit() }}_file.jpg"
+            val p = filePicture(uniqueId)
             runCatching { Fs.mkdirs(dir); Fs.write(p, bytes); p }.getOrNull()
         }
         val out = song.copy(
@@ -86,9 +113,13 @@ class IndexPreview(
         old.forEach { id ->
             if (!inLibrary(id)) runCatching {
                 Fs.deleteRecursively("$dir/${id.filter { it.isLetterOrDigit() }}.jpg")
-                Fs.deleteRecursively("$dir/${id.filter { it.isLetterOrDigit() }}_file.jpg")
+                Fs.deleteRecursively(filePicture(id))
             }
-            synchronized(seen) { seen.remove(id); songs.remove(id); fromFile.remove(id) }
+            synchronized(seen) { seen.remove(id); songs.remove(id); fromFile.remove(id); triedAt.remove(id) }
         }
+    }
+
+    private companion object {
+        const val FIRST_TRY_BYTES = 512L * 1024
     }
 }

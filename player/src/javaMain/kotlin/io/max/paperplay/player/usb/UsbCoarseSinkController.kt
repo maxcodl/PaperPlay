@@ -338,6 +338,7 @@ class UsbCoarseSinkController internal constructor(
         val c = carry ?: return 0
         val n = api.writePcm(h, c, c.position(), c.remaining())
         if (n < 0) return n
+        if (n > 0 && UsbPcmDumper.isDumping) UsbPcmDumper.onBytesWritten(c, c.position(), n)
         c.position(c.position() + n)
         if (!c.hasRemaining()) carry = null
         return 0

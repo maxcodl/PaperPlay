@@ -92,6 +92,15 @@ fun splitArtistsClean(credit: String): List<String> {
     return parts.map { cleanArtistName(it) }.filter { it.isNotBlank() && seen.add(it.lowercase()) }
 }
 
+private val titleGuests = Regex("""[\[(](?:feat|ft|featuring)\b\.?\s*([^\])]+)[\])]""", RegexOption.IGNORE_CASE)
+
+/** The artists of a song: those of its [credit], then the guests only its [title] names ("Hey There Delilah (feat. LØLØ)"). */
+fun songArtists(credit: String, title: String): List<String> {
+    val own = splitArtistsClean(credit)
+    if ('(' !in title && '[' !in title) return own
+    return (own + titleGuests.findAll(title).flatMap { splitArtistsClean(it.groupValues[1]) }).distinctBy { it.lowercase() }
+}
+
 private val wordSeparators = setOf(" x ", " vs ", " vs. ")
 
 /** "x" and "vs" split only between two names that both start with a capital. */

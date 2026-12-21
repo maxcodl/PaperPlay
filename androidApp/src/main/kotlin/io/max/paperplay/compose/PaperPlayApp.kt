@@ -9,6 +9,7 @@ class PaperPlayApp : Application() {
         io.max.paperplay.core.eq.AutoEqAndroidContext.init(this)
         io.max.paperplay.player.PlayLog.nowMs = { System.currentTimeMillis() }
         AppEvents.start(this)
+        io.max.paperplay.player.usb.systemDacRestart = DacRestart(this)
         CrashLog.install(this)
         CrashLog.recordPreviousExits(this)
         CrashLog.startLogcat(this)

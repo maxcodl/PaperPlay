@@ -19,7 +19,10 @@ import io.max.paperplay.player.BitPerfectStatus
 import io.max.paperplay.player.PlayLog
 import io.max.paperplay.player.PlaybackCore
 import io.max.paperplay.player.PrefKeyValueStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Android host binding for [UnifiedUsbCoordinator].
@@ -96,6 +99,12 @@ class UnifiedUsbDacManager(private val context: Context) {
                 UsbEngineNative.sessionClose(handle)
             }
             UsbAudioManager.instance?.onUsbReleased(closeConnection = true, rescan = false)
+        }
+
+        override fun restartSystemSound(done: (Boolean) -> Unit): Boolean {
+            val restart = systemDacRestart?.takeIf { it.ready } ?: return false
+            CoroutineScope(Dispatchers.Main).launch { restart.runWithSongPaused(done) }
+            return true
         }
 
         override fun acquireStreamingWakeLock(owner: String) {

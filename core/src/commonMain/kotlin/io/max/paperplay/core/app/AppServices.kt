@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -437,7 +438,16 @@ class AppServices(
             scope, { tdRuntime() },
             platform.dataDir, platform.secrets, platform.settings, library::pref, library::setPref, platform.deviceModel, platform.appVersion,
             songDir = songDir,
-        )
+        ).also { session ->
+            // Songs only the account can read are fetched by it, so their progress comes from its client, not from the main bot's.
+            scope.launch {
+                session.clients.collectLatest { c ->
+                    c?.updates?.collect { u ->
+                        if (u.type == "updateFile") u.obj("file")?.let { f -> resolver.onFileUpdate(c, f); onPreviewFile(f) }
+                    }
+                }
+            }
+        }
     }
     val account: io.max.paperplay.core.account.AccountApi get() = accountLazy.value
 
@@ -450,6 +460,7 @@ class AppServices(
             { playbackLazy.isInitialized() && playback.nowPlaying.value.let { it.isPlaying && it.song?.remote_id == ACCOUNT_REMOTE } },
             { indexCopier.progress.value != null || recovery.progress.value.running },
             { account.clearDownloads() },
+            { library.coverPathUses(it) != 0L },
             scope, clock,
         )
     }
@@ -515,6 +526,14 @@ class AppServices(
     fun setHideRepeats(on: Boolean) {
         platform.settings.put(HIDE_REPEATS_KEY, on.toString())
         hideRepeats.value = on
+    }
+
+    /** Songs of other library chats that the main chat has too are left out of lists and search. Kept per device; nothing is deleted. */
+    val hideOtherChatRepeats = kotlinx.coroutines.flow.MutableStateFlow(platform.settings.get(HIDE_OTHER_CHATS_KEY) == "true")
+
+    fun setHideOtherChatRepeats(on: Boolean) {
+        platform.settings.put(HIDE_OTHER_CHATS_KEY, on.toString())
+        hideOtherChatRepeats.value = on
     }
 
     /** True when [s] plays with no internet: a file in a music folder, or a song downloaded whole. */
@@ -1487,8 +1506,23 @@ class AppServices(
         }
     }
 
+    /** A song played from an indexed chat: its own tags and full cover replace the post's names and tiny thumbnail. */
+    private fun onPreviewFile(file: kotlinx.serialization.json.JsonObject) {
+        if (!indexPreviewLazy.isInitialized()) return
+        val uid = file.obj("remote")?.str("unique_id")?.takeIf { it.isNotEmpty() } ?: return
+        val local = file.obj("local") ?: return
+        val path = local.str("path")?.takeIf { it.isNotEmpty() } ?: return
+        val complete = (local["is_downloading_completed"] as? JsonPrimitive)?.booleanOrNull == true
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val length = fileLength(path)
+            val have = if (complete) length else minOf(length, local.long("downloaded_prefix_size") ?: 0L)
+            if (have > 0) indexPreview.onFile(uid, path, have, complete) { off, n -> readRange(path, off, n) }?.let { playback.refreshFrom(mapOf(it.unique_id to it)) }
+        }
+    }
+
     private fun onFileUpdate(c: TdClient, file: kotlinx.serialization.json.JsonObject) {
         resolver.onFileUpdate(c, file)
+        onPreviewFile(file)
         val uid = file.obj("remote")?.str("unique_id")?.takeIf { it.isNotEmpty() } ?: return
         val local = file.obj("local") ?: return
         val downloaded = local.long("downloaded_size") ?: return
@@ -1498,11 +1532,6 @@ class AppServices(
             local.str("path")?.takeIf { it.isNotEmpty() }?.let { path ->
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     embeddedTags.apply(uid, path)
-                    // A song played from an indexed chat: its own tags and full cover replace the post's names and tiny thumbnail.
-                    if (indexPreviewLazy.isInitialized()) {
-                        val len = fileLength(path)
-                        if (len > 0) indexPreview.fromFile(uid, path, len) { off, n -> readRange(path, off, n) }?.let { playback.refreshQueued(it) }
-                    }
                 }
                 audioFeatures.onDownloaded(uid, path)
             }
@@ -1673,6 +1702,7 @@ private const val OFFLINE_KEY = "offline_mode"
 /** "Just play my files" on this device (Platform.settings): "true" or not set. */
 private const val FILES_ONLY_KEY = "files_only"
 private const val HIDE_REPEATS_KEY = "hide_repeats"
+private const val HIDE_OTHER_CHATS_KEY = "hide_other_chat_repeats"
 
 /** Song store folders of places left behind, one per line, deleted at the next start (Platform.settings). */
 private const val OLD_SONG_DIRS = "song_dir_old"

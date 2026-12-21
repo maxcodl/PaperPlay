@@ -215,3 +215,23 @@ actual fun nowMoment(): io.max.paperplay.core.recs.Moment {
     val t = java.time.LocalDateTime.now()
     return io.max.paperplay.core.recs.Moment(System.currentTimeMillis(), t.year, t.monthValue, t.dayOfMonth, t.hour)
 }
+
+@Composable
+actual fun ShakeEffect(on: Boolean, onShake: () -> Unit) {
+    val ctx = LocalContext.current
+    val shaken by androidx.compose.runtime.rememberUpdatedState(onShake)
+    DisposableEffect(ctx, on) {
+        val sensors = ctx.getSystemService(android.hardware.SensorManager::class.java)
+        val sensor = sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        if (!on || sensor == null) return@DisposableEffect onDispose {}
+        val detector = ShakeDetector()
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                if (detector.onReading(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000L)) shaken()
+            }
+        }
+        sensors.registerListener(listener, sensor, 40_000) // 25 readings a second
+        onDispose { sensors.unregisterListener(listener) }
+    }
+}

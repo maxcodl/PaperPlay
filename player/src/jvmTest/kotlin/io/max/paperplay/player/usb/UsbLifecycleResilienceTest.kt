@@ -106,6 +106,47 @@ class UsbLifecycleResilienceTest {
     }
 
     @Test
+    fun `replug is asked for only when the system sound could not be restarted`() {
+        var answer: ((Boolean) -> Unit)? = null
+        val ops = object : UsbSystemOps by quietOps {
+            override fun restartSystemSound(done: (Boolean) -> Unit): Boolean { answer = done; return true }
+        }
+        val coord = UnifiedUsbCoordinator(newPrefs(), ops, FakeTimer(), BitPerfectMode.ON, systemNeedsReplug = true)
+        coord.onNativeSessionOpened(11L, 1, "DAC")
+        coord.onModeChanged(BitPerfectMode.OFF)
+        assertFalse(coord.replugNeeded.value, "still trying")
+        answer!!(false)
+        assertTrue(coord.replugNeeded.value)
+
+        coord.onModeChanged(BitPerfectMode.ON)
+        coord.onModeChanged(BitPerfectMode.OFF)
+        val late = answer!!
+        coord.onModeChanged(BitPerfectMode.ON)
+        late(false)
+        assertFalse(coord.replugNeeded.value, "switched on again meanwhile")
+
+        coord.onModeChanged(BitPerfectMode.OFF)
+        answer!!(true)
+        assertFalse(coord.replugNeeded.value)
+        answer = null
+        coord.onModeChanged(BitPerfectMode.OFF)
+        assertTrue(answer == null, "nothing to restart: the DAC was not used since")
+    }
+
+    @Test
+    fun `a volume left by a killed app is not taken for the DAC's own`() {
+        val prefs = newPrefs()
+        val quiet = mapOf(0 to 0, 1 to -7424, 2 to -7424)
+        val own = mapOf(0 to 0, 1 to 0, 2 to 0)
+        assertEquals(null, DacOwnLevel(prefs).taken("1:2", own)) // then killed: never given back
+        assertEquals(own, DacOwnLevel(prefs).taken("1:2", quiet))
+        assertEquals(null, DacOwnLevel(prefs).taken("1:2", own), "replugged since")
+        DacOwnLevel(prefs).givenBack()
+        assertEquals(null, DacOwnLevel(prefs).taken("1:2", quiet), "someone else's setting is kept")
+        assertEquals(null, DacOwnLevel(prefs).taken("3:4", own), "another DAC")
+    }
+
+    @Test
     fun `other phones are never asked to replug`() {
         val coord = UnifiedUsbCoordinator(newPrefs(), quietOps, FakeTimer(), BitPerfectMode.ON)
         coord.onNativeSessionOpened(11L, 1, "DAC")

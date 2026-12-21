@@ -18,9 +18,9 @@ val LocalOpenDetail = compositionLocalOf<((Detail) -> Unit)?> { null }
 /** The credit of a song with each artist as its own tap target: "A, B & C" opens A, B or C. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ArtistLinks(artist: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+fun ArtistLinks(artist: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, title: String = "") {
     val open = LocalOpenDetail.current
-    val names = remember(artist) { creditArtists(artist) }
+    val names = remember(artist, title) { creditArtists(artist, title) }
     if (open == null || names.isEmpty()) {
         Text(artist, modifier, maxLines = 1, style = style, color = color)
         return

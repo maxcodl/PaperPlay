@@ -110,7 +110,7 @@ class LibraryRepository(val repo: LibraryRepo, private val clock: () -> Long) {
         val want = io.max.paperplay.core.metadata.splitArtistsClean(name).map { it.lowercase() }
         songs.allSongs().executeAsList()
             .filter { s ->
-                val names = io.max.paperplay.core.metadata.splitArtistsClean(s.artist).map { it.lowercase() }
+                val names = io.max.paperplay.core.metadata.songArtists(s.artist, s.title).map { it.lowercase() }
                 if (want.size > 1) names.toSet() == want.toSet()
                 else s.artist == name || names.any { it == name.lowercase() } || io.max.paperplay.core.metadata.cleanArtistName(s.artist).equals(name, ignoreCase = true)
             }

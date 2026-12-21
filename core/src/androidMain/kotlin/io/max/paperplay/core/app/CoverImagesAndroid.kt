@@ -24,6 +24,18 @@ actual object CoverImages {
         buf.toByteArray()
     }.getOrNull()
 
+    actual fun pixels(bytes: ByteArray): CoverPixels? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (longest / (sample * 2) >= 128) sample *= 2
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val argb = IntArray(b.width * b.height)
+        b.getPixels(argb, 0, b.width, 0, 0, b.width, b.height)
+        CoverPixels(b.width, b.height, argb, longest).also { b.recycle() }
+    }.getOrNull()
+
     actual fun readFile(path: String): ByteArray? = runCatching { File(path).readBytes() }.getOrNull()
 
     actual fun listFiles(dir: String): List<Pair<String, Long>> =

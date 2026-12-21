@@ -517,27 +517,23 @@ private fun ModernPhoneBody(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // Tapping the artist opens their page; a credit of several artists ("A, B & C") asks which one.
+                            // One chip per artist, guests named in the title too; each opens that artist's page. The row scrolls when they do not fit.
                             val openDetail = LocalOpenDetail.current
-                            val names = remember(song.artist) { creditArtists(song.artist) }
-                            var pickArtist by remember { mutableStateOf(false) }
-                            Box(Modifier.weight(1f, fill = false).widthIn(max = 170.dp)) {
-                                GlassChip(
-                                    onClick = if (openDetail == null || names.isEmpty()) null
-                                    else ({ if (names.size == 1) openDetail(Detail.Artist(names[0])) else pickArtist = true }),
+                            val names = remember(song.artist, song.title) { creditArtists(song.artist, song.title).ifEmpty { listOf(song.artist) } }
+                            Row(
+                                Modifier.weight(1f, fill = false).horizontalScroll(remember(names) { androidx.compose.foundation.ScrollState(0) }),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                for (n in names) GlassChip(
+                                    modifier = Modifier.widthIn(max = 170.dp),
+                                    onClick = if (openDetail == null || n.isBlank()) null else ({ openDetail(Detail.Artist(n)) }),
                                 ) {
                                     Text(
-                                        text = song.artist,
+                                        text = n,
                                         modifier = Modifier.basicMarquee(),
                                         maxLines = 1,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = palette.onPlayer,
-                                    )
-                                }
-                                androidx.compose.material3.DropdownMenu(pickArtist, { pickArtist = false }) {
-                                    for (n in names) androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Go to $n") },
-                                        onClick = { pickArtist = false; openDetail?.invoke(Detail.Artist(n)) },
                                     )
                                 }
                             }

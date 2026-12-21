@@ -19,6 +19,17 @@ class HideRepeatsTest {
     }
 
     @Test
+    fun onlyCopiesOutsideTheMainChatAreHidden() {
+        val mine = song(-100, 1, 10, "mp3")
+        val mineAgain = song(-100, 2, 11, "mp3")
+        val better = song(-200, 3, 40, "flac")
+        val onlyThere = song(-200, 4, 40, "flac", title = "Hukum")
+        val onlyThereAgain = song(-200, 5, 41, "flac", title = "Hukum")
+        val all = listOf(mine, mineAgain, better, onlyThere, onlyThereAgain)
+        assertEquals(setOf(better.unique_id), otherChatsToHide(all, DefaultSongRules, mainChat = -100))
+    }
+
+    @Test
     fun aLongMixIsNotAnotherCopy() {
         val album = song(-100, 1, 10, "mp3")
         val mix = song(-100, 2, 20, "mp3", sec = 480)

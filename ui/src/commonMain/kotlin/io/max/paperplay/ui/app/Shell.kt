@@ -92,10 +92,26 @@ import kotlinx.coroutines.launch
 
 internal val LocalOutputDevice = androidx.compose.runtime.staticCompositionLocalOf<io.max.paperplay.ui.OutputDevice?> { null }
 
-private data class NavSnapshot(
+internal data class NavSnapshot(
     val tab: Int, val libraryTab: Int?, val profilePage: String?, val detail: Detail?,
     val settings: Boolean, val settingsStack: List<String>, val settingsDeep: Boolean, val page: String,
 )
+
+/** Where the owner is in the app and the way there, for as long as the app runs. A screen built anew asks with its own key; a fresh start has another one and opens Home. */
+internal object NavKeep {
+    private var key = 0L
+    private var now: NavSnapshot? = null
+    private var way: List<NavSnapshot> = emptyList()
+
+    fun keep(key: Long, now: NavSnapshot, way: List<NavSnapshot>) {
+        this.key = key
+        this.now = now
+        this.way = way
+    }
+
+    fun of(key: Long): NavSnapshot? = now.takeIf { key == this.key }
+    fun historyOf(key: Long): List<NavSnapshot> = if (key == this.key) way else emptyList()
+}
 
 @Composable
 fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open: MutableStateFlow<String?>? = null) {
@@ -115,17 +131,20 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
     val conn by backend.connection.collectAsState()
     val offline by backend.offline.collectAsState()
 
+    // Android takes the screen away from an app in the background when memory is short and builds it anew on return; the place is kept outside it.
+    val navKey = rememberSaveable { kotlin.random.Random.nextLong() }
+    val kept = remember { NavKeep.of(navKey) }
     // Phone: four tabs. Desktop: a sidebar page id.
-    var tab by remember { mutableIntStateOf(0) }
-    var libraryTab by remember { mutableStateOf<Int?>(null) }
-    var profilePage by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf("home") }
-    var detail by remember { mutableStateOf<Detail?>(null) }
-    var settings by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(kept?.tab ?: 0) }
+    var libraryTab by remember { mutableStateOf(kept?.libraryTab) }
+    var profilePage by remember { mutableStateOf(kept?.profilePage) }
+    var page by remember { mutableStateOf(kept?.page ?: "home") }
+    var detail by remember { mutableStateOf(kept?.detail) }
+    var settings by remember { mutableStateOf(kept?.settings ?: false) }
     var showNow by remember { mutableStateOf(false) }
-    val settingsStack = remember { mutableStateListOf<String>() }
+    val settingsStack = remember { mutableStateListOf<String>().apply { addAll(kept?.settingsStack.orEmpty()) } }
     // True when a page was opened straight from Profile or a library link: Back then returns there, not to the Settings list.
-    var settingsDeep by remember { mutableStateOf(false) }
+    var settingsDeep by remember { mutableStateOf(kept?.settingsDeep ?: false) }
     var desktopNavMove by remember { mutableStateOf(NavMove.Switch) }
     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
     var savedPlayerOpen by rememberSaveable { mutableStateOf(false) }
@@ -150,8 +169,11 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
         }
     }
     // Where the phone came from, so Back returns there instead of jumping to Home or Settings.
-    val history = remember { mutableStateListOf<NavSnapshot>() }
+    val history = remember { mutableStateListOf<NavSnapshot>().apply { addAll(NavKeep.historyOf(navKey)) } }
     fun snapshot() = NavSnapshot(tab, libraryTab, profilePage, detail, settings, settingsStack.toList(), settingsDeep, page)
+    val here = snapshot()
+    val way = history.toList()
+    androidx.compose.runtime.SideEffect { NavKeep.keep(navKey, here, way) }
     // Every screen change goes in the log, so a shared log shows what was open when something went wrong.
     val where = "tab=$tab page=$page library=$libraryTab profile=$profilePage detail=${detail?.let { it::class.simpleName }} settings=${if (settings) settingsStack.joinToString("/").ifEmpty { "list" } else "-"} player=${playerController.phase.name}"
     LaunchedEffect(where) { io.max.paperplay.player.PlayLog.log("nav", where) }
@@ -216,6 +238,8 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
     // The mini player can be swiped away while nothing plays; starting playback shows it again.
     val miniHideState = remember { MiniPlayerHideState() }
     LaunchedEffect(pb.playing) { miniHideState.onPlayingChanged(pb.playing) }
+    // Swiped away, it stays away only until the app is opened again.
+    LaunchedEffect(inForeground) { if (inForeground) miniHideState.gone = false }
     val scope = rememberCoroutineScope()
     val loader = SharedCovers.loader
     // Glass needs blur layers; with every part on Material (and Default style) they are skipped.
@@ -252,6 +276,7 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
         backend.telegramSync.status.collect { s -> syncNotice(prev, s)?.let { t -> scope.launch { snack.showSnackbar(t) } }; prev = s }
     }
     // Goes away early when the DAC is unplugged. Not open-ended: that would hold back every other toast. Looked up again with the switch: the DAC manager starts after this.
+    io.max.paperplay.ui.ShakeEffect(prefs.christmasOn && !io.max.paperplay.ui.theme.LocalReduceMotion.current && io.max.paperplay.ui.rememberAppForeground()) { snowShakes.intValue++ }
     if (isPhone) {
         val bitPerfectOn by backend.bitPerfect.collectAsState()
         LaunchedEffect(backend, bitPerfectOn) {

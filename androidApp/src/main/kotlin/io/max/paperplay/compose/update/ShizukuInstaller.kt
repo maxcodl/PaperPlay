@@ -9,7 +9,10 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
 import io.max.paperplay.core.update.InstallBlocked
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import java.io.File
 import kotlin.coroutines.resume
@@ -74,15 +77,20 @@ class ShizukuInstaller(private val context: Context) : io.max.paperplay.core.upd
             Toast.makeText(context, "Shizuku permission denied", Toast.LENGTH_LONG).show()
             return InstallBlocked("Shizuku did not allow PaperPlay.", systemButton, useSystem)
         }
-        val error = runInShell(File(path))
+        val apk = File(path)
+        val error = inShell { shell -> ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use { shell.install(it, apk.length()) } }
         if (error.isNotEmpty()) return InstallBlocked("Shizuku could not install it: $error", systemButton, useSystem)
         Toast.makeText(context, "Update installed", Toast.LENGTH_LONG).show()
         return null
     }
 
-    private suspend fun runInShell(apk: File): String {
+    /** The phone's own sound through the DAC works again without a replug. */
+    suspend fun reconnectDac(types: IntArray, address: String, name: String): String =
+        withTimeoutOrNull(8_000) { inShell { withContext(Dispatchers.IO) { it.reconnectDac(types, address, name) } } } ?: "Shizuku did not answer"
+
+    private suspend fun inShell(block: suspend (IShellInstaller) -> String): String {
         val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, ShellInstallerService::class.java.name))
-            .processNameSuffix("installer").daemon(false).version(1)
+            .processNameSuffix("installer").daemon(false).version(2)
         var connection: ServiceConnection? = null
         try {
             val service = suspendCancellableCoroutine<IShellInstaller> { cont ->
@@ -95,7 +103,7 @@ class ShizukuInstaller(private val context: Context) : io.max.paperplay.core.upd
                 connection = c
                 Shizuku.bindUserService(args, c)
             }
-            return ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use { service.install(it, apk.length()) }
+            return block(service)
         } finally {
             connection?.let { Shizuku.unbindUserService(args, it, true) }
         }

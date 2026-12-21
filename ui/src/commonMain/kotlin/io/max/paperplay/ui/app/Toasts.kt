@@ -108,7 +108,7 @@ private fun SwipeToast(data: SnackbarData, tint: Color?) {
             Modifier.weight(1f).padding(start = 12.dp),
             color = fg,
             style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
+            maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
         data.visuals.actionLabel?.let { label ->

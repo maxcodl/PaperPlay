@@ -366,7 +366,7 @@ private fun PlayerBody(
                         Column {
                             Text(title, modifier = Modifier.basicMarquee(), maxLines = 1, style = MaterialTheme.typography.headlineSmall)
                             ArtistLinks(
-                                artist, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), scheme.onSurface.copy(alpha = 0.7f),
+                                artist, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), scheme.onSurface.copy(alpha = 0.7f), title = title,
                             )
                             if (song.album.isNotBlank()) AlbumLink(song.album, MaterialTheme.typography.bodyMedium, scheme.onSurface.copy(alpha = 0.5f))
                         }
@@ -743,7 +743,7 @@ fun NowPlayingPanel(state: PlaybackUiState, backend: PlayerControls, actions: Li
             Row(Modifier.padding(top = 14.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = MaterialTheme.typography.titleLarge)
-                    ArtistLinks(song.artist, MaterialTheme.typography.bodyMedium, muted, Modifier.padding(top = 2.dp))
+                    ArtistLinks(song.artist, MaterialTheme.typography.bodyMedium, muted, Modifier.padding(top = 2.dp), song.title)
                     if (song.album.isNotBlank()) AlbumLink(song.album, MaterialTheme.typography.bodySmall, muted.copy(alpha = 0.8f))
                 }
                 PreviewCopyButton(song)

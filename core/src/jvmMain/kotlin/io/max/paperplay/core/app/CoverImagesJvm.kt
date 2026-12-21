@@ -31,6 +31,11 @@ actual object CoverImages {
         buf.toByteArray()
     }.getOrNull()
 
+    actual fun pixels(bytes: ByteArray): CoverPixels? = runCatching {
+        val img = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
+        CoverPixels(img.width, img.height, img.getRGB(0, 0, img.width, img.height, null, 0, img.width), maxOf(img.width, img.height))
+    }.getOrNull()
+
     actual fun readFile(path: String): ByteArray? = runCatching { File(path).readBytes() }.getOrNull()
 
     actual fun listFiles(dir: String): List<Pair<String, Long>> =

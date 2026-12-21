@@ -226,3 +226,10 @@ fun findDuplicates(listed: List<Song>, copies: List<PostCopy>, rules: SongRules,
 fun repeatsToHide(songs: List<Song>, rules: SongRules): Set<String> =
     findDuplicates(songs, emptyList(), rules).filter { it.kind == DuplicateKind.LikelySameSong }
         .flatMapTo(HashSet()) { g -> g.others.mapNotNull { it.song?.unique_id } }
+
+/** Songs of other chats left out when the owner hides those: every copy outside [mainChat] of a song that [mainChat] has too, whichever is better. */
+fun otherChatsToHide(songs: List<Song>, rules: SongRules, mainChat: Long): Set<String> =
+    findDuplicates(songs, emptyList(), rules).flatMapTo(HashSet()) { g ->
+        val copies = (listOf(g.keep) + g.others).mapNotNull { it.song }
+        if (copies.none { it.chat_id == mainChat }) emptyList() else copies.filter { it.chat_id != mainChat }.map { it.unique_id }
+    }

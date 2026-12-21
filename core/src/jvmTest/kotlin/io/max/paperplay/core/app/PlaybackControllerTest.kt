@@ -317,6 +317,27 @@ class PlaybackControllerTest {
         }
     }
 
+    /** A song of the chat index is in no library row: its real cover must reach the engine too, or the media notification keeps the tiny one. */
+    @Test
+    fun aPreviewsRealCoverReachesTheEngineWhileItPlays() = runBlocking {
+        val repo = LibraryRepository(LibraryRepo(LibraryDatabase(libraryDriver())) { 1L }) { 1L }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = FakePlayerEngine()
+        val controller = PlaybackController(engine, TrackResolver { null }, repo, scope)
+        try {
+            val preview = song(1L).copy(remote_id = ACCOUNT_REMOTE, cover_path = "/preview/u1.jpg")
+            controller.setQueue(listOf(preview), 0)
+            await { engine.lastQueue.size == 1 }
+            controller.refreshFrom(mapOf(preview.unique_id to preview.copy(cover_path = "/preview/u1_file.jpg")))
+            await { engine.updatedItems.isNotEmpty() }
+            assertEquals("/preview/u1_file.jpg", engine.updatedItems.single().second.artworkUri)
+            await { controller.nowPlayingStatic.value.song?.cover_path == "/preview/u1_file.jpg" }
+        } finally {
+            controller.release()
+            scope.cancel()
+        }
+    }
+
     @Test
     fun aNewQueueAtTheSameIndexIsANewSong() = runBlocking {
         var now = 1_000L

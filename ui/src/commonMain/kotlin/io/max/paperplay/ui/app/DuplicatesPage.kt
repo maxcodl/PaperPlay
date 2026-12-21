@@ -156,6 +156,11 @@ internal fun DuplicatesPage(backend: CoreBackend, bottomPadding: androidx.compos
                     "Hide repeats in the app", hide, { backend.setHideRepeats(it) }, Icons.Rounded.VisibilityOff,
                     "Lists and search show only the best copy of each song, in every chat. Nothing is deleted from Telegram",
                 )
+                val hideOthers by backend.hideOtherChatRepeats.collectAsState()
+                SwitchRow(
+                    "Hide repeats from other chats", hideOthers, { backend.setHideOtherChatRepeats(it) }, Icons.Rounded.VisibilityOff,
+                    "A song your main chat has too is shown only from the main chat. Indexed chats are not changed, and nothing is deleted from Telegram",
+                )
                 RowDivider()
             }
             when {

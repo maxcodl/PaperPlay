@@ -308,7 +308,7 @@ fun DetailScreen(
             is Detail.Artist -> {
                 // Same cleaned names as the Artists page: a song goes only when its artists are exactly this entry's artists.
                 val want = creditArtists(detail.name).map { it.lowercase() }.toSet()
-                rawSongs.filter { creditArtists(it.artist).map { n -> n.lowercase() }.toSet() == want }
+                rawSongs.filter { creditArtists(it.artist, it.title).map { n -> n.lowercase() }.toSet() == want }
             }
             else -> emptyList()
         }
@@ -492,8 +492,13 @@ private fun DetailHero(detail: Detail, title: String, songs: List<SongUi>) {
         is Detail.Mix -> detail.subtitle
         else -> ""
     }
+    val covers = when (detail) {
+        is Detail.Album -> coversByUse(songs.map { it.coverUri })
+        is Detail.Artist -> remember(songs) { songs.sortedBy { coverRank(detail.name, creditArtists(it.artist, it.title)) }.map { it.coverUri } }
+        else -> songs.map { it.coverUri }
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CoverGrid(if (detail is Detail.Album) coversByUse(songs.map { it.coverUri }) else songs.map { it.coverUri }, "hero:$title", 200.dp, if (detail is Detail.Artist) 100.dp else 20.dp)
+        CoverGrid(covers, "hero:$title", 200.dp, if (detail is Detail.Artist) 100.dp else 20.dp)
         Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(listOf(kind, extra).filter { it.isNotEmpty() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -565,7 +570,8 @@ private fun SearchResults(
     val albums = remember(results) {
         results.filter { it.album.isNotBlank() }.map { io.max.paperplay.core.metadata.cleanAlbumName(it.album) to it }.distinctBy { it.first.lowercase() }.take(6)
     }
-    val artists = remember(results) { results.flatMap { s -> creditArtists(s.artist).map { it to s } }.distinctBy { it.first.lowercase() } }
+    val artists = remember(results) { results.flatMap { s -> creditArtists(s.artist, s.title).let { names -> names.map { Triple(it, s, coverRank(it, names)) } } }
+        .groupBy { it.first.lowercase() }.values.map { all -> all.first().first to all.minBy { it.third }.second } }
     // Like a video search: an artist whose own name matches what was typed comes first, above the songs.
     val q = remember(query) { io.max.paperplay.core.metadata.SearchQuery(query) }
     val topArtists = remember(artists, q) { artists.filter { io.max.paperplay.core.metadata.songSearchScore(q, it.first, "", "", null, null) > 0 }.take(3) }
