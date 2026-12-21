@@ -168,7 +168,8 @@ private fun sharesArtist(s: Song, title: String, artist: String): Boolean {
 
 /**
  * Same song if the loose title agrees and an artist is shared. With lengths known and within 8 s
- * (3 s when the song's title was cut off and only its start agrees) that is [MatchKind.Sure]; a different or unknown length is only [MatchKind.Maybe], for the owner to confirm.
+ * (3 s when the song's title was cut off and only its start agrees) that is [MatchKind.Sure]. A song Telegram gave no length for is sure
+ * when its full title agrees, version and all. Anything else is only [MatchKind.Maybe], for the owner to confirm.
  */
 fun matchKind(s: Song, title: String, artist: String, durationSec: Int): MatchKind? {
     val key = looseTitleKey(title, artist)
@@ -176,7 +177,8 @@ fun matchKind(s: Song, title: String, artist: String, durationSec: Int): MatchKi
     val same = looseTitleKey(s.title, s.artist) == key
     if (!same && cutStart(s.title, s.artist)?.let { wholeKey(title, artist).startsWith(it) } != true) return null
     if (!sharesArtist(s, title, artist)) return null
-    val known = s.duration_sec > 0 && durationSec > 0
+    if (s.duration_sec <= 0) return if (wholeKey(s.title, s.artist) == wholeKey(title, artist)) MatchKind.Sure else MatchKind.Maybe
+    val known = durationSec > 0
     return if (known && abs(s.duration_sec - durationSec) <= (if (same) 8 else 3)) MatchKind.Sure else MatchKind.Maybe
 }
 
@@ -442,7 +444,7 @@ fun reconcileImports(store: ImportStore): Boolean {
         }
         val improved = store.entries(p.id).filter { it.removed_at == null }.mapNotNull { e ->
             val song = byId[e.chat_id to e.message_id]?.takeIf { !it.lossless() } ?: return@mapNotNull null
-            bestMatch(sameTitle(song.title, song.artist), song.title, song.artist, song.duration_sec.toInt())?.takeIf { it.lossless() }?.let { e to it }
+            bestMatch(sameTitle(song.title, song.artist), song.title, song.artist, song.duration_sec.toInt())?.takeIf { it.lossless() && it.duration_sec > 0 }?.let { e to it }
         }
         Triple(p, arrived, improved)
     }

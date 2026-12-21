@@ -647,6 +647,14 @@ class AppServices(
         },
     )
 
+    private val lengthFiller = LengthFiller(
+        songs = { library.repo.db.allSongsNow() },
+        clientFor = { s -> botOwnerOf(s.remote_id)?.let { botPool.clientOf(it) } ?: client },
+        isStreaming = { it in resolver.activeIds() }, canRun = platform::canRunHeavy,
+        save = { uid, seconds -> library.setDurationIfUnknown(uid, seconds) },
+        log = { line -> activityLog("Song info", line) },
+    )
+
     /** In-memory L2-normalized recommendation index backed by [audioFeatures]. */
     val recIndex: io.max.paperplay.core.recs.RecIndexHolder by lazy {
         io.max.paperplay.core.recs.RecIndexHolder(audioFeatures, scope)
@@ -1137,6 +1145,7 @@ class AppServices(
                     if (audioFeatures.supported) recIndex.ensureLoaded()
                     audioFeatures.startBackfill { library.cachedSongs().sortedByDescending { it.plays }.map { it.unique_id } }
                     downloadPins()
+                    launch { while (true) { lengthFiller.run(); delay(600.seconds) } }
                     // Songs added while the app runs are sent too: the folders are looked at again every 2 minutes (names only).
                     while (true) {
                         runCatching { localFolders.syncNow() }

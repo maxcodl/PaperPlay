@@ -21,6 +21,9 @@ class DurationTest {
         b[d + 13] = ((15 shl 4) or ((total shr 32).toInt() and 0xF)).toByte()
         for (k in 0 until 4) b[d + 14 + k] = (total shr (24 - 8 * k)).toByte()
         assertEquals(200, readDurationSeconds(source(b)))
+        // Only the start of the file is here: the header is enough, and nothing past it is asked for.
+        assertEquals(200, io.max.paperplay.core.app.startLength(30_000_000L, 42L) { off, n -> check(off + n <= 42); b.copyOfRange(off.toInt(), off.toInt() + n) })
+        assertEquals(0, io.max.paperplay.core.app.startLength(30_000_000L, 0L) { _, _ -> error("nothing is here") })
     }
 
     @Test fun mp3WithoutAHeaderIsSizeOverBitRate() {
