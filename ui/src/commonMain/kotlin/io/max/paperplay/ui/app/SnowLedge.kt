@@ -272,8 +272,8 @@ internal fun Modifier.snowCap(on: Boolean, shape: Shape, seed: Int): Modifier {
         // A new modifier can report the same size again; keeping the ledge keeps what is falling.
         if (old != null && old.width == size.width.toFloat() && old.radius == radius) return@onSizeChanged
         ledge = if (old != null) old.resized(size.width.toFloat(), radius, seed)
-        // Starts with half a minute of snow already lying, none of it falling.
-        else SnowLedge(size.width.toFloat(), radius, density.density, seed).apply { repeat(300) { advance(0.1f) }; falling.clear() }
+        // Starts with three minutes of snow already lying (deep enough to read as snow, with pieces already gone), none of it falling.
+        else SnowLedge(size.width.toFloat(), radius, density.density, seed).apply { repeat(1800) { advance(0.1f) }; falling.clear() }
     }.drawWithContent {
         drawContent()
         // Reading the frame count here redraws on each step without recomposing.
