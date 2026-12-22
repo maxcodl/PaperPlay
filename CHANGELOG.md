@@ -2,6 +2,16 @@
 
 All notable changes to PaperPlay are listed here, newest first. Each stable release adds its section automatically.
 
+## [1.30.0] - 2026-12-22
+
+### Added
+- Every page goes edge to edge: lists and titles scroll behind the status bar ([`9de3eaa`](https://github.com/maxcodl/PaperPlay/commit/9de3eaac1fa53827c553db8261a242b3c99b9ea4))
+
+### Other changes
+- Home scrolls behind the status bar, with a fade that keeps the clock readable ([`509343e`](https://github.com/maxcodl/PaperPlay/commit/509343ee56ef5bf93c6a5092d74b748c81aa41a7))
+
+**Full changes:** [v1.29.4...v1.30.0](https://github.com/maxcodl/PaperPlay/compare/v1.29.4...v1.30.0)
+
 ## [1.29.4] - 2026-12-22
 
 ### Other changes
