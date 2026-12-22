@@ -146,6 +146,8 @@ internal fun AndroidProfileScreen(
     runningTasks: Int = 0,
     updates: UpdateService? = null,
     backend: CoreBackend? = null,
+    /** Room for the status bar at the top of the list: the page scrolls behind it. */
+    topPadding: Dp = 0.dp,
 ) {
     val tokens = LocalModernTokens.current
     val modern = tokens.enabled
@@ -362,7 +364,7 @@ internal fun AndroidProfileScreen(
             }
         } else LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 32.dp),
+            contentPadding = PaddingValues(top = topPadding + 8.dp, bottom = bottomPadding + 32.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             item(key = "profile_header", contentType = "header") { header() }

@@ -94,6 +94,7 @@ fun ProfileScreen(
     backend: CoreBackend? = null,
     recents: List<io.max.paperplay.ui.state.SongUi> = emptyList(),
     onPlay: (List<io.max.paperplay.ui.state.SongUi>, Int) -> Unit = { _, _ -> },
+    topPadding: Dp = 0.dp,
 ) {
     // Phone and PC share one profile page; a wide window lays it out in two columns.
     AndroidProfileScreen(
@@ -109,6 +110,7 @@ fun ProfileScreen(
         bottomPadding = bottomPadding,
         modifier = modifier,
         scan = scan,
+        topPadding = topPadding,
         runningTasks = runningTasks,
         updates = updates,
         backend = backend,

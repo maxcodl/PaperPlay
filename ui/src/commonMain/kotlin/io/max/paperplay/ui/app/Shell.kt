@@ -538,8 +538,9 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                     val d = k.detail
                     // Home scrolls behind the status bar (edge to edge, 22 Dec) and keeps the bar's height as room at the top of its list;
                     // the other pages still start below the bar.
-                    val edgeToEdge = !k.settings && d == null && k.tab == 0
+                    val edgeToEdge = !k.tasks
                     Box(if (edgeToEdge) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(top = top)) {
+                    CompositionLocalProvider(LocalTopInset provides if (edgeToEdge) top else 0.dp) {
                     when {
                         k.settings -> CompositionLocalProvider(LocalSettingsInfo provides true) { SettingsHost(settingsStack, prefs, conn, songs.size, backend, onRestore, ::goBack, barsHeight, deep = settingsDeep) }
                         d != null -> DetailScreen(d, backend, currentId, actions, ::goBack, barsHeight)
@@ -577,8 +578,9 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                             scan = scan,
                             runningTasks = runningTasks,
                             updates = backend.services.updates,
-                            backend = backend, recents = recents, onPlay = actions.play,
+                            backend = backend, recents = recents, onPlay = actions.play, topPadding = top,
                         )
+                    }
                     }
                     // A fade behind the clock and battery keeps them readable over what scrolls under them.
                     if (edgeToEdge) Box(

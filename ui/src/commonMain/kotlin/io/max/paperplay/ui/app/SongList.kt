@@ -532,8 +532,12 @@ internal fun deletableRows(rows: List<SongUi>, picked: Selection): List<SongUi> 
  * A [top] part that slides up out of sight as the [content] below it scrolls down, and comes back as soon as it scrolls up. Its offset is read
  * only while placing, so moving it never recomposes the page. With [enabled] off the two simply stack.
  */
+/** Room for the status bar a page drawn behind it leaves at its top; [CollapsingTop] puts it above its top part and hands 0 on. */
+internal val LocalTopInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 @Composable
 internal fun CollapsingTop(modifier: Modifier = Modifier, enabled: Boolean = true, top: @Composable () -> Unit, content: @Composable () -> Unit) {
+    val inset = LocalTopInset.current
     var topPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val offset = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     if (!enabled && offset.floatValue != 0f) offset.floatValue = 0f
@@ -549,7 +553,12 @@ internal fun CollapsingTop(modifier: Modifier = Modifier, enabled: Boolean = tru
         }
     }
     androidx.compose.ui.layout.Layout(
-        content = { Box { top() }; Box { content() } },
+        content = {
+            androidx.compose.runtime.CompositionLocalProvider(LocalTopInset provides 0.dp) {
+                Box(Modifier.padding(top = inset)) { top() }
+                Box { content() }
+            }
+        },
         modifier = modifier.nestedScroll(connection).clipToBounds(),
     ) { measurables, c ->
         val t = measurables[0].measure(c.copy(minHeight = 0))

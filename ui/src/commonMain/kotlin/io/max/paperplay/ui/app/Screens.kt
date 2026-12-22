@@ -536,9 +536,14 @@ fun SearchScreen(
             }
         }
     }
-    Column(modifier) {
-        TopBar("Search")
-        PillField(query, { query = it }, "Songs, artists, albums or years", Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+    // The title and the search box slide away together while the list scrolls down and come back on the way up.
+    CollapsingTop(modifier, enabled = io.max.paperplay.ui.isPhone, top = {
+        Column {
+            TopBar("Search")
+            PillField(query, { query = it }, "Songs, artists, albums or years", Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+        }
+    }) {
+    Column {
         if (query.isBlank()) {
             if (recent.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -556,6 +561,7 @@ fun SearchScreen(
             }
             GenreGrid(songs, bottomPadding, onOpen, Modifier.fillMaxSize())
         } else SearchResults(results, query, currentId, actions, onOpen, bottomPadding, Modifier.fillMaxSize())
+    }
     }
 }
 

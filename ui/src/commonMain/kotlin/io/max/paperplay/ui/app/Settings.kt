@@ -146,16 +146,19 @@ private fun SettingsScreen(
             onStartListening = onExit,
             onOpenRewind = { stack.add("rewind") },
             bottomPadding = bottomPadding,
+            modifier = Modifier.padding(top = LocalTopInset.current),
         )
         return
     }
     val title = resolveSettingsTitle(page) ?: "Settings"
-    Column(Modifier.fillMaxSize()) {
+    CollapsingTop(Modifier.fillMaxSize(), enabled = isPhone, top = {
         BackTopBar(title, onBack = goBack) {
             val loggedIn by backend.account.loggedIn.collectAsState()
             if (page == "channels" && loggedIn) IconButton({ stack.add("index") }) { AppIcon(Icons.Rounded.Forum, "Your chats and channels") }
             if (page == "eq") EqualizerTopBarActions(backend)
         }
+    }) {
+    Column(Modifier.fillMaxSize()) {
         // The chat pages hold long lists, so they scroll lazily instead of inside the shared scroll column.
         val isLazy = page == "index" || page == "missing" || page == "log" || page == "changelog" || page == "eq" || page?.startsWith("index:") == true
         if (page == "index") IndexPage(backend, stack, bottomPadding)
@@ -175,6 +178,7 @@ private fun SettingsScreen(
             }
         }
         }
+    }
     }
 }
 
