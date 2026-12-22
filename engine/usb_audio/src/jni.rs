@@ -998,6 +998,29 @@ pub extern "system" fn Java_io_max_paperplay_player_usb_UsbEngineNative_sessionA
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_max_paperplay_player_usb_UsbEngineNative_sessionSetOwnVolume(
+    _env: JNIEnv,
+    _c: JClass,
+    handle: jlong,
+    fu_id: jint,
+    control_iface: jint,
+    channel: jint,
+    volume_raw: jint,
+) -> jint {
+    let result = catch_unwind(|| {
+        let Some(instance) = lookup_session(handle) else {
+            return -22;
+        };
+        let Ok(mut core) = instance.core.lock() else {
+            return -1;
+        };
+        core.set_own_volume(fu_id.max(0) as u8, control_iface.max(0) as u8, channel.max(0) as u8, volume_raw as i16);
+        0
+    });
+    result.unwrap_or(-1)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_io_max_paperplay_player_usb_UsbEngineNative_sessionReadVolume(
     _env: JNIEnv,
     _c: JClass,

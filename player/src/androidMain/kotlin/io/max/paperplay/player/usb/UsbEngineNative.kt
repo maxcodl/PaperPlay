@@ -253,6 +253,15 @@ internal object UsbEngineNative : UsbEngineBridge {
         mute: Boolean,
     ): Int
 
+    /** Makes [volumeRaw] the volume given back to the phone with the DAC, in place of the one read when it was taken. */
+    external fun sessionSetOwnVolume(
+        handle: Long,
+        featureUnitId: Int,
+        controlIface: Int,
+        channel: Int,
+        volumeRaw: Int,
+    ): Int
+
     external fun sessionReadVolume(
         handle: Long,
         featureUnitId: Int,

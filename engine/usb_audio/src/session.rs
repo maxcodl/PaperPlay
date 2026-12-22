@@ -75,6 +75,8 @@ pub trait UsbControlTransport {
     fn stop_streaming(&mut self) -> Result<(), i32>;
     fn release_interface(&mut self, iface: u8) -> Result<(), i32>;
     fn attach_kernel_driver(&mut self, iface: u8) -> Result<(), i32>;
+    /// The volume to give back to the phone with the DAC, in place of the one read when it was taken.
+    fn remember_own_volume(&mut self, _fu_id: u8, _control_iface: u8, _ch: u8, _vol_raw: i16) {}
 }
 
 pub struct UsbSessionCore<T: UsbControlTransport> {
@@ -304,6 +306,15 @@ impl<T: UsbControlTransport> UsbSessionCore<T> {
         };
         self.volume_verified = true;
         Ok((read_vol, read_mute))
+    }
+
+    /// Makes [volume_raw] the volume given back to the phone on close, in place of the one read at open: that one was left by an
+    /// app killed while it held the DAC, and putting it back would keep all of the phone's sound quiet.
+    pub fn set_own_volume(&mut self, fu_id: u8, control_iface: u8, channel: u8, volume_raw: i16) {
+        for b in self.saved_baseline.iter_mut().filter(|b| b.fu_id == fu_id && b.control_iface == control_iface && b.channel == channel) {
+            b.volume_raw = Some(volume_raw);
+        }
+        self.transport.remember_own_volume(fu_id, control_iface, channel, volume_raw);
     }
 
     pub fn read_volume(&mut self, fu_id: u8, control_iface: u8, channel: u8) -> Result<i16, i32> {
@@ -631,6 +642,12 @@ impl UsbSessionInstance {
 }
 
 impl UsbControlTransport for RealUsbControlTransport {
+    fn remember_own_volume(&mut self, fu_id: u8, control_iface: u8, ch: u8, vol_raw: i16) {
+        if let Some(s) = &self.session {
+            s.remember_own_volume(fu_id, control_iface, ch, vol_raw);
+        }
+    }
+
     fn detach_and_claim(&mut self, _ifaces: &[u8]) -> Result<(), i32> {
         if self.claimed_done_in_open && self.session.is_some() {
             Ok(())
@@ -1106,6 +1123,19 @@ mod tests {
         s.close();
         assert_eq!(s.state(), SessionState::Closed);
         assert!(s.transport.calls.iter().any(|c| matches!(c, MockCall::AttachKernelDriver(0))));
+    }
+
+    #[test]
+    fn own_volume_set_after_open_is_given_back_on_close_instead_of_the_one_read() {
+        // A killed app left -640 on the DAC; the DAC's own level is 0.
+        let mock = MockUsbTransport::new(-640, false);
+        let fus = vec![FeatureUnitTarget { fu_id: 2, control_iface: 0, channels: vec![0] }];
+        let mut s = UsbSessionCore::open(mock, vec![0, 1], fus, true).unwrap();
+        s.set_own_volume(2, 0, 0, 0);
+        s.apply_volume(2, 0, 0, -3200, false).unwrap();
+        s.close();
+        let last_vol = s.transport.calls.iter().rev().find_map(|c| match c { MockCall::WriteFuVol(2, 0, v) => Some(*v), _ => None });
+        assert_eq!(last_vol, Some(0));
     }
 
     #[test]

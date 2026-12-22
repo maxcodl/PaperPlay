@@ -47,10 +47,10 @@ internal object NativeCoarseUsbSessionApi : CoarseUsbSessionApi {
         }.toMap()
         val own = ownLevel?.taken(dac, levels) ?: return handle
         PlayLog.log("usb", "The DAC kept a volume from a killed app ($levels); putting back its own ($own)")
-        own.forEach { (ch, raw) -> UsbEngineNative.sessionApplyVolume(handle, featureUnitId, controlIface, ch, raw, false) }
-        // The driver puts back what it reads when it takes the DAC, so it must read again.
-        UsbEngineNative.sessionClose(handle)
-        return take()
+        // The driver puts back what it read when it took the DAC, so it is told the DAC's own level. Closing and taking it again (before
+        // 22 Dec) did not work: the close put the killed app's level back and the new take read it again.
+        own.forEach { (ch, raw) -> UsbEngineNative.sessionSetOwnVolume(handle, featureUnitId, controlIface, ch, raw) }
+        return handle
     }
 
     /** Vendor and product id of the DAC that is opened next. */

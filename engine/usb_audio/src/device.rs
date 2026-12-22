@@ -343,6 +343,13 @@ pub(crate) fn program_sample_rate(
     }
 }
 
+fn set_saved_volume(volumes: &mut Vec<(u8, u8, u8, i16)>, fu_id: u8, ac_iface: u8, ch: u8, vol_raw: i16) {
+    match volumes.iter_mut().find(|v| v.0 == fu_id && v.1 == ac_iface && v.2 == ch) {
+        Some(v) => v.3 = vol_raw,
+        None => volumes.push((fu_id, ac_iface, ch, vol_raw)),
+    }
+}
+
 struct SavedDacState {
     volumes: Vec<(u8, u8, u8, i16)>,
     mutes: Vec<(u8, u8, u8, bool)>,
@@ -1173,6 +1180,14 @@ impl UsbDeviceSession {
 
     /// Restores DAC Feature Units to their true pre-session saved state (or 0 dB / unmuted if none saved)
     /// while interface 0 is still claimed, verifying both mute and volume with GET_CUR readback.
+    /// The volume given back to the phone with the DAC for this channel, in place of the one read when it was taken.
+    pub fn remember_own_volume(&self, fu_id: u8, ac_iface: u8, ch: u8, vol_raw: i16) {
+        if let Ok(mut g) = INITIAL_DAC_STATE.lock() {
+            let s = g.get_or_insert_with(|| SavedDacState { volumes: self.saved_volumes.clone(), mutes: self.saved_mutes.clone() });
+            set_saved_volume(&mut s.volumes, fu_id, ac_iface, ch, vol_raw);
+        }
+    }
+
     pub fn restore_default_volume_and_unmute(&self) {
         if self.volume_restored.swap(true, Ordering::AcqRel) {
             return;
@@ -1246,6 +1261,14 @@ impl Drop for UsbDeviceSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remembered_own_volume_replaces_only_its_channel() {
+        let mut v = vec![(2, 0, 1, -8192), (2, 0, 2, -8192)];
+        set_saved_volume(&mut v, 2, 0, 1, 0);
+        set_saved_volume(&mut v, 2, 0, 0, 0);
+        assert_eq!(v, vec![(2, 0, 1, 0), (2, 0, 2, -8192), (2, 0, 0, 0)]);
+    }
 
     #[test]
     fn feature_unit_selectors_and_channels_match_uac_spec() {
