@@ -1216,6 +1216,13 @@ Built (checkpoints B to D, 1 Dec; not tried on devices yet):
 - [ ] Grey flash when coming back to the app: third attempt (the last wallpaper is kept).
 
 ### Covers, installer and mixes (22 Dec afternoon)
+- [x] Modern Home song cards show the first letter of the artist whole (zoomed on the phone: AniMelody, Lana, Chris).
+- [x] A blank line in synced lyrics is a small gap, not an empty row (owner: "better").
+- [x] Home shows 1.85 s after a fresh start (was 4.3 s; the saved page no longer reads ~900 songs' lyrics for their language). Timed in the log, "start" lines.
+- [x] Bit-perfect off while playing: sound goes on through the DAC with no replug (system USB output active, speaker idle); on again takes the DAC back in under 1 s.
+- [x] Bit-perfect on and off with a 24/96 FLAC: the DAC gets 96 kHz either way on this phone (CMF A015 + KZ C04), and the EQ applies in both, so they sound the same.
+- [x] App killed while playing in Bit-perfect, opened, Bit-perfect off: volume normal (owner by ear). Was very quiet: the driver's close put the killed app's level back.
+- [ ] Listen for a click while Bit-perfect switches during a song.
 - [x] A cover chosen by hand (Find metadata or Change cover) reaches the other device within about 10 minutes.
 - [x] A song whose file was downloaded earlier gets the sharper cover inside its file when it plays (To the Infinity Castle on the PC).
 - [x] Two artist chips both show in full when the add button (+) is beside them.
