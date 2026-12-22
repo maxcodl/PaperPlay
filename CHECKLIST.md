@@ -1211,8 +1211,8 @@ Built (checkpoints B to D, 1 Dec; not tried on devices yet):
 - [~] Leaving the app sends the library at most once in 10 minutes.
 - [~] A small cover gives way to the one inside the file while the song plays; "Repair swapped covers" in Settings > Library.
 - [~] A chosen song gets the whole connection. Open: songs stopped mid-play on 22 Dec at 01:32 to 01:36 (nothing arrived for 10 to 25 s); 2.4 GHz Wi-Fi suspected, Telegram's own limit not ruled out.
-- [~] Lyrics, queue and equalizer stay open after an app switch; settings that were shown twice are in one place; Developer page under About.
-- [~] Artist chips wrap; card text at the bottom left is not cut by the rounded corner.
+- [x] Lyrics, queue and equalizer stay open after an app switch; settings that were shown twice are in one place; Developer page under About.
+- [x] Artist chips wrap; card text at the bottom left is not cut by the rounded corner.
 - [ ] Grey flash when coming back to the app: third attempt (the last wallpaper is kept).
 
 ### Covers, installer and mixes (22 Dec afternoon)
