@@ -59,6 +59,10 @@ class UpdatePrefs(private val read: (String) -> String?, private val write: (Str
     var shizuku: Boolean
         get() = read("update_installer") == "shizuku"
         set(v) = write("update_installer", if (v) "shizuku" else "system")
+    /** "system", "shizuku" or "app" (the person picks an installer app each time). */
+    var installer: String
+        get() = read("update_installer")?.takeIf { it.isNotEmpty() } ?: "system"
+        set(v) = write("update_installer", v)
     var skipped: String?
         get() = read("update_skipped")?.takeIf { it.isNotEmpty() }
         set(v) = write("update_skipped", v.orEmpty())

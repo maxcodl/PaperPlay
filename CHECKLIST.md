@@ -1214,3 +1214,13 @@ Built (checkpoints B to D, 1 Dec; not tried on devices yet):
 - [~] Lyrics, queue and equalizer stay open after an app switch; settings that were shown twice are in one place; Developer page under About.
 - [~] Artist chips wrap; card text at the bottom left is not cut by the rounded corner.
 - [ ] Grey flash when coming back to the app: third attempt (the last wallpaper is kept).
+
+### Covers, installer and mixes (22 Dec afternoon)
+- [x] A cover chosen by hand (Find metadata or Change cover) reaches the other device within about 10 minutes.
+- [x] A song whose file was downloaded earlier gets the sharper cover inside its file when it plays (To the Infinity Castle on the PC).
+- [x] Two artist chips both show in full when the add button (+) is beside them.
+- [x] PC: 7 % of one core and 659 MB private a few minutes after start (was 59 % and 1,260 MB); the heap rises and falls back, no leak seen. Snow looks smooth (owner).
+- [~] Install button shows a spinner and "Starting the installer" while the installer opens.
+- [~] Installation method "Choose an app": Install opens the list of installer apps on the phone.
+- [~] Daily mixes are named after an artist only when that artist has 3 songs and a quarter of the mix; the subtitle says "and more" when its artists are under half of it.
+- [ ] CI-only timeout of `smartShuffleInterplayWithRegularShuffleRepeatModesAndQueueEnd`: 40 runs under full CPU load all pass locally; a gap between showing the index and giving the engine the queue was tried and ruled out.

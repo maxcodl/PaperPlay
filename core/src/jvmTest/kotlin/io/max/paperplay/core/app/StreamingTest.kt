@@ -206,6 +206,25 @@ class StreamingTest {
     }
 
     @Test
+    fun aSongWhoseFileIsAlreadyHereReportsItOnceSoItsCoverCanBeRead() = runBlocking {
+        val data = ByteArray(4096) { (it * 3).toByte() }
+        val tmp = Files.createTempFile("pp-here", ".bin").toFile().apply { writeBytes(data); deleteOnExit() }
+        val fake = FakeTdNative { _, req ->
+            when (req["@type"]!!.jsonPrimitive.content) {
+                "getMessage" -> listOf(messageReply(req, 10, tmp.absolutePath, completed = true, size = data.size.toLong()))
+                else -> emptyList()
+            }
+        }
+        val client = TdClient(TdRuntime(fake, scope, Dispatchers.IO), config).also { it.start() }
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Triple<String, String, Long>>()
+        val s = song(1, size = data.size.toLong(), durationSec = 10)
+        val src = TdStreamSource({ client }, s, fileStored = { uid, path, n -> seen += Triple(uid, path, n) })
+        src.read(0, 100)
+        src.read(1000, 100)
+        assertEquals(listOf(Triple(s.unique_id, tmp.absolutePath, data.size.toLong())), seen.toList())
+    }
+
+    @Test
     fun streamingSongUsesBitrateSlidingWindowAndCancelsOnPause() = runBlocking {
         val data = ByteArray(200_000) { (it * 13).toByte() }
         val tmp = Files.createTempFile("pp-stream", ".bin").toFile().apply {

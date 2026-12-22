@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -94,35 +95,41 @@ internal fun AboutPage(backend: CoreBackend, onOpenChangelog: () -> Unit = {}, o
     MadeBy()
 }
 
-/** Android: System installer or Shizuku in one drop-down row; Shizuku's state and its button show in the row once Shizuku is chosen. */
+/** Android: System installer, Shizuku or an installer app picked each time, in one drop-down row; Shizuku's state and its button show in the row once Shizuku is chosen. */
 @Composable
 private fun InstallMethod(updates: UpdateService) {
     val shizuku = updates.shizuku ?: return
-    var useShizuku by remember { mutableStateOf(updates.prefs.shizuku) }
+    var method by remember { mutableStateOf(updates.prefs.installer) }
+    val useShizuku = method == "shizuku"
     var problem by remember { mutableStateOf<String?>(null) }
     // Shizuku can be started or allowed in another app, so its state is read again while the page is open.
     var status by remember { mutableStateOf(shizukuStatus(shizuku)) }
     LaunchedEffect(shizuku) {
         while (true) {
             status = shizukuStatus(shizuku)
-            useShizuku = updates.prefs.shizuku // the install button can switch back to the system installer
+            method = updates.prefs.installer // the install button can switch back to the system installer
             kotlinx.coroutines.delay(3000)
         }
     }
     DropdownRow(
-        "Installation method", useShizuku, listOf(false, true), { if (it) "Shizuku" else "System installer" },
+        "Installation method", method, listOf("system", "shizuku", "app"),
+        { when (it) { "shizuku" -> "Shizuku"; "app" -> "Choose an app"; else -> "System installer" } },
         onSelect = { chosen ->
-            if (chosen && !shizuku.installed) {
+            if (chosen == "shizuku" && !shizuku.installed) {
                 problem = "Install Shizuku first"
             } else {
                 problem = null
-                useShizuku = chosen
-                updates.prefs.shizuku = chosen
-                if (chosen && !shizuku.allowed) shizuku.ask()
+                method = chosen
+                updates.prefs.installer = chosen
+                if (chosen == "shizuku" && !shizuku.allowed) shizuku.ask()
             }
         },
         icon = Icons.Rounded.Bolt,
-        subtitle = problem ?: if (useShizuku) "Shizuku: ${status.first}" else "Android asks you to confirm each update",
+        subtitle = problem ?: when (method) {
+            "shizuku" -> "Shizuku: ${status.first}"
+            "app" -> "Install opens a list of the installer apps on this phone"
+            else -> "Android asks you to confirm each update"
+        },
         extra = { if (useShizuku) status.second?.let { label -> OutlinedButton({ shizuku.ask() }) { Text(label) } } },
     )
 }
@@ -204,7 +211,23 @@ private fun UpdateHeader(
             }
             is UpdateState.Ready -> {
                 Text("Version ${s.release.version} is downloaded and checked", style = MaterialTheme.typography.titleMedium)
-                Button({ blocked = null; scope.launch { blocked = updates.install() } }) { Text("Install") }
+                // The installer takes a few seconds to appear: the button shows it was pressed, and comes back in case the installer was closed.
+                var starting by remember { mutableStateOf(false) }
+                Button({
+                    blocked = null
+                    starting = true
+                    scope.launch {
+                        blocked = updates.install()
+                        if (blocked == null) kotlinx.coroutines.delay(8_000)
+                        starting = false
+                    }
+                }, enabled = !starting) {
+                    if (starting) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Starting the installer")
+                    } else Text("Install")
+                }
                 blocked?.let { b ->
                     Text(b.message, color = MaterialTheme.colorScheme.error)
                     b.action?.let { act -> OutlinedButton({ act() }) { Text(b.actionLabel ?: "Open settings") } }

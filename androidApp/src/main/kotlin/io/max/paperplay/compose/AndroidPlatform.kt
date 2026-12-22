@@ -41,6 +41,7 @@ class AndroidPlatform(private val context: Context) : Platform {
         context,
         wantsShizuku = { settings.get("update_installer") == "shizuku" },
         chooseSystem = { settings.put("update_installer", "system") },
+        wantsApp = { settings.get("update_installer") == "app" },
     )
     override val appVersion: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "dev"
 

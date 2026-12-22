@@ -35,6 +35,8 @@ class TdStreamSource(
     private val others: () -> List<TdClient> = { emptyList() },
     /** Told when a client other than the first found the post, with that client and the file's remote id, so the library can remember the owner. */
     private val claimed: (TdClient, String) -> Unit = { _, _ -> },
+    /** Told once per source when the whole file is on this device (unique id, path, size): a file kept from earlier never sends download news, so its cover is read from here. */
+    private val fileStored: (String, String, Long) -> Unit = { _, _, _ -> },
 ) : StreamSource {
     override val size: Long get() = song.size
 
@@ -73,6 +75,7 @@ class TdStreamSource(
     private suspend fun client(): TdClient = chosen ?: td() ?: throw TdError(0, "Not logged in")
 
     @Volatile private var loggedFile = false
+    @Volatile private var reportedStored = false
 
     private fun applyFile(file: JsonObject) {
         if (!loggedFile) {
@@ -93,6 +96,10 @@ class TdStreamSource(
         if ((local?.get("is_downloading_completed") as? JsonPrimitive)?.booleanOrNull == true) {
             completed = true
             requestedUntil = song.size
+            if (!reportedStored && path.isNotEmpty()) {
+                reportedStored = true
+                runCatching { fileStored(song.unique_id, path, local.long("downloaded_size") ?: song.size) }
+            }
         }
         local?.long("downloaded_prefix_size")?.let { prefix = it }
         local?.long("downloaded_size")?.let { if (it != lastSize) { lastSize = it; progressTick++ } }
@@ -411,6 +418,8 @@ class TrackResolver(
     private val onClaim: (Song, TdClient, String) -> Unit = { _, _, _ -> },
     /** The song's file in a music folder on this device, when there is one: it plays from there and nothing is downloaded. */
     private val localFile: (Song) -> String? = { null },
+    /** See [TdStreamSource]'s fileStored. */
+    private val fileStored: (String, String, Long) -> Unit = { _, _, _ -> },
 ) {
     constructor(td: () -> TdClient?) : this(td, TdStreamSource.DEFAULT_WINDOW_SECONDS)
     constructor(td: () -> TdClient?, accountTd: () -> TdClient?) : this(td, TdStreamSource.DEFAULT_WINDOW_SECONDS, accountTd)
@@ -429,7 +438,7 @@ class TrackResolver(
             if (song.remote_id == ACCOUNT_REMOTE) botClients else ({ botClients() + listOfNotNull(accountTd()) })
         val fresh = TdStreamSource(
             client, if (owner != null) song.copy(remote_id = plainRemote(song.remote_id)) else song, windowSeconds, others,
-            claimed = { c, rid -> onClaim(song, c, rid) },
+            claimed = { c, rid -> onClaim(song, c, rid) }, fileStored = fileStored,
         )
         sources.update { it + (song.unique_id to (it[song.unique_id] ?: fresh)) }
         return sources.value.getValue(song.unique_id)

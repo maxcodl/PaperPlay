@@ -23,6 +23,8 @@ class AndroidUpdateInstaller(
     /** True when the person chose Shizuku; the choice lives in the update settings. */
     private val wantsShizuku: () -> Boolean,
     private val chooseSystem: () -> Unit,
+    /** True when the person picks an installer app for each update. */
+    private val wantsApp: () -> Boolean = { false },
 ) : UpdateInstaller {
     override val shizuku = ShizukuInstaller(context)
 
@@ -62,6 +64,7 @@ class AndroidUpdateInstaller(
 
     override suspend fun install(path: String): InstallBlocked? {
         if (wantsShizuku()) return shizuku.install(path, chooseSystem)
+        if (wantsApp()) return openWithApp(File(path))
         if (!context.packageManager.canRequestPackageInstalls()) {
             val open = {
                 context.startActivity(
@@ -78,6 +81,20 @@ class AndroidUpdateInstaller(
 
     override fun delete(path: String) {
         File(path).delete()
+    }
+
+    /** Hands the APK to an installer app the person picks from Android's list; null when the list opened. */
+    private fun openWithApp(apk: File): InstallBlocked? {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.share", apk)
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        view.clipData = android.content.ClipData.newRawUri("update", uri) // the chooser passes the read grant on through this
+        return try {
+            context.startActivity(Intent.createChooser(view, "Install with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            null
+        } catch (e: android.content.ActivityNotFoundException) {
+            InstallBlocked("No installer app on this phone can open the update.", "Use the system installer", chooseSystem)
+        }
     }
 
     private fun commit(apk: File) {

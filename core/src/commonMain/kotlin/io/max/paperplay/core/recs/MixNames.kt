@@ -169,13 +169,15 @@ object MixNames {
             val cur = counts[key]
             counts[key] = (cur?.first ?: a) to ((cur?.second ?: 0) + 1)
         }
-        val top = counts.values
+        val ranked = counts.values
             .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
-            .take(3)
-            .map { it.first }
+            .take(2)
+        val top = ranked.map { it.first }
+        // Named artists that are under half of the songs: the rest is other artists, which the subtitle says.
+        val more = if (ranked.sumOf { it.second } * 2 < songs.size) " and more" else ""
         return when {
-            top.size >= 2 -> top.take(2).joinToString(", ")
-            top.size == 1 -> top[0]
+            top.size >= 2 -> top.joinToString(", ") + more
+            top.size == 1 -> top[0] + more
             fallback.isNotBlank() -> fallback
             else -> "${songs.size} songs"
         }
@@ -279,8 +281,10 @@ object MixNames {
 
         val dominantGenre = displayGenre(topFamily)
         val secondaryGenre = displayGenre(secondFamily)
+        // Only an artist who fills a real part of the mix names it: 2 songs of 30 made "Warm Anuv Jain" of a mix of other artists.
         val topArtist = artistCounts.values
             .maxWithOrNull(compareBy<Pair<String, Int>> { it.second }.thenByDescending { it.first })
+            ?.takeIf { it.second >= 3 && it.second * 4 >= songs.size }
             ?.first
 
         val vecs = songs.mapNotNull { rawVectors[it.unique_id]?.takeIf { v -> v.size >= RecIndex.DIMS } }

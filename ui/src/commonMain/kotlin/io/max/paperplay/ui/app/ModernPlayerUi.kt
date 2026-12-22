@@ -534,13 +534,13 @@ private fun ModernPhoneBody(
                             }
                         }
                         if (names.size > 1) {
-                            // Chips that do not fit go on the next line, so none is cut off at the edge.
+                            // Chips that do not fit go on the next line, so none is cut off at the edge. No line limit: with the
+                            // add button beside them ("+") the row is narrower, and a limit dropped the chips past it.
                             androidx.compose.foundation.layout.FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically,
-                                maxLines = if (short) 2 else 3,
                             ) {
                                 for (n in names) artistChip(n, Modifier.widthIn(max = 170.dp))
                                 quality()

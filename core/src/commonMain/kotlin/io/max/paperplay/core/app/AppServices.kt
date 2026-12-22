@@ -597,7 +597,7 @@ class AppServices(
 
     /** Saves the index to Telegram (Saved Messages) and restores it after a login. */
     val indexCloud: io.max.paperplay.core.account.IndexCloud by lazy { io.max.paperplay.core.account.IndexCloud(account, chatIndex, library) }
-    val resolver = TrackResolver(
+    val resolver: TrackResolver = TrackResolver(
         { client }, TdStreamSource.DEFAULT_WINDOW_SECONDS, { (account as? io.max.paperplay.core.account.UserSession)?.streamClient() }, { id -> botPool.clientOf(id) },
         { listOfNotNull(client) + botPool.readyBots().map { it.second } },
         // The bot that found an account song's post keeps it: later plays, downloads and covers go straight to that bot.
@@ -615,8 +615,10 @@ class AppServices(
             }
         },
         localFile = { localFolders.fileFor(it) },
+        // A song played from a file kept from earlier: its cover inside the file replaces a small one, as during a download.
+        fileStored = { uid, path, n -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { covers.onSongFile(uid, path, minOf(n, fileLength(path)), true) } } },
     )
-    val covers = CoverService(
+    val covers: CoverService = CoverService(
         platform.dataDir,
         { if (scanner.progress.value == null) client else null },
         library,

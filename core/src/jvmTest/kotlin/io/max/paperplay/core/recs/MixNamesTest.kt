@@ -108,6 +108,22 @@ class MixNamesTest {
     }
 
     @Test
+    fun anArtistWithOnlyAFewSongsOfTheMixIsNotItsNameNorItsWholeSubtitle() {
+        // 2 songs by Anuv Jain among 30 by 28 other artists: the mix is not his.
+        val mixed = (0 until 28).map { i -> song("m$i", artist = "Other $i", genre = null) } +
+            listOf(song("a1", artist = "Anuv Jain", genre = null), song("a2", artist = "Anuv Jain", genre = null))
+        repeat(20) { slot ->
+            val name = MixNames.nameDailyMix("daily$slot", mixed, null, emptyMap(), allowLookups = false, usedTitles = HashSet())
+            assertFalse(name.contains("Anuv Jain"), "Named after a minor artist: '$name'")
+        }
+        val sub = MixNames.artistSubtitle(mixed)
+        assertTrue(sub.startsWith("Anuv Jain") && sub.endsWith("and more"), "Subtitle must not pass two artists off as the whole mix: '$sub'")
+        // An artist who really fills the mix still names it, and a subtitle covering most of it has no "and more".
+        val his = (0 until 10).map { i -> song("h$i", artist = "Anuv Jain", genre = null) } + (0 until 4).map { i -> song("o$i", artist = "Other $i", genre = null) }
+        assertEquals("Anuv Jain, Other 0", MixNames.artistSubtitle(his))
+    }
+
+    @Test
     fun crossDayStabilityKeepsNameWhenClusterCharacterMatchesAndChangesWhenCharacterShifts() {
         val chillBollywood = (0 until 10).map { i -> song("b$i", artist = "Amit Trivedi", genre = "Bollywood") }
         val chillVecs = chillBollywood.associate { it.unique_id to rawVec(-20f, 1400f, 0.2f, 80f, 1.4f, 0f, 0.5f) }
