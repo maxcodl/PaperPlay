@@ -1913,7 +1913,12 @@ class CoreBackend(val services: AppServices) : PlayerControls {
 
     val home: StateFlow<HomeUi> = kotlinx.coroutines.flow.channelFlow {
         // Last launch's page first (in parallel with the real plan), unless the real one got there before it.
-        launch { runCatching { (preloadedHome?.await() ?: loadSavedHome(services)) }.getOrNull()?.let { if (!homeIsLive) send(it) } }
+        launch {
+            runCatching { (preloadedHome?.await() ?: loadSavedHome(services)) }.getOrNull()?.let {
+                io.max.paperplay.player.PlayLog.log("start", "Saved Home " + if (homeIsLive) "came after the real one, dropped" else "shown")
+                if (!homeIsLive) send(it)
+            }
+        }
         homeLive.collect { homeIsLive = true; send(it) }
     }
         .catch { emit(HomeUi()) }
@@ -1927,14 +1932,17 @@ class CoreBackend(val services: AppServices) : PlayerControls {
     fun warmUp() {
         scope.launch {
             try {
+                // Each part Home waits for is timed in the log, so a slow first Home shows which part held it.
+                val t0 = kotlin.time.TimeSource.Monotonic.markNow()
+                fun got(what: String) = io.max.paperplay.player.PlayLog.log("start", "Home has $what at ${t0.elapsedNow().inWholeMilliseconds} ms")
                 kotlinx.coroutines.withTimeoutOrNull(12_000) {
                     kotlinx.coroutines.coroutineScope {
-                        launch { home.first { it.shelves.isNotEmpty() || it.tiles.isNotEmpty() } }
-                        launch { library.first { it.songs !is Load.Loading } }
-                        launch { favorites.first(); recents.first() }
-                        launch { telegram.first() }
+                        launch { home.first { it.shelves.isNotEmpty() || it.tiles.isNotEmpty() }; got("its shelves") }
+                        launch { library.first { it.songs !is Load.Loading }; got("the library") }
+                        launch { favorites.first(); recents.first(); got("favorites and recents") }
+                        launch { telegram.first(); got("the Telegram state") }
                     }
-                }
+                } ?: got("not everything after 12 s, showing anyway")
             } finally {
                 homeWarm.value = true
             }
@@ -2943,7 +2951,8 @@ internal fun songColumns(s: Song): List<Pair<String, String>> {
     }.map { (k, v) -> k to if (k == "lyrics" && v.length > 120) v.take(120) + "... (${v.length} characters)" else v }
 }
 
-internal fun Song.toUi(): SongUi {
+/** [lyricLanguage] false skips reading the lyrics for the language (a few ms a song): for lists that never show or search it. */
+internal fun Song.toUi(lyricLanguage: Boolean = true): SongUi {
     val ext = (codec ?: file_name.substringAfterLast('.', "")).lowercase().trim()
     val lossless = ext in LOSSLESS
     val kbps = if (duration_sec > 0) size * 8 / duration_sec / 1000 else 0L
@@ -2955,7 +2964,7 @@ internal fun Song.toUi(): SongUi {
     return SongUi(
         id = unique_id, title = title, artist = artist, album = album, genre = genre, coverUri = cover_path,
         durationSec = duration_sec.toInt(), sizeBytes = size, year = year?.toInt(), plays = plays.toInt(),
-        languages = io.max.paperplay.core.metadata.songLanguage(this)?.let { listOf(it) }
+        languages = (if (lyricLanguage) io.max.paperplay.core.metadata.songLanguage(this) else null)?.let { listOf(it) }
             ?: io.max.paperplay.core.metadata.languagesOfText(title, artist, album),
         addedAt = date, qualityLabel = label, qualityRank = if (lossless) 100_000 + (bit_depth ?: 16).toInt() * 1000 else kbps.toInt(),
         lossless = lossless, favorite = favorite, pinned = pinned, offline = size > 0 && cached_bytes >= size,
@@ -2976,7 +2985,8 @@ internal fun HomeUi.keepOnly(ok: Set<String>): HomeUi {
     )
 }
 
-internal fun buildHomeUi(plan: io.max.paperplay.core.recs.HomeMix, mixList: List<DailyMix>, fresh: (Song) -> Song): HomeUi {
+internal fun buildHomeUi(plan: io.max.paperplay.core.recs.HomeMix, mixList: List<DailyMix>, lyricLanguage: Boolean = true, fresh: (Song) -> Song): HomeUi {
+    val ui: (Song) -> SongUi = { it.toUi(lyricLanguage) }
     fun coverOf(lead: Song, groupSongs: List<Song>): String? {
         val f = fresh(lead)
         return f.cover_path
@@ -2986,21 +2996,21 @@ internal fun buildHomeUi(plan: io.max.paperplay.core.recs.HomeMix, mixList: List
         tiles = plan.tiles.map { t ->
             val ts = t.songs.map(fresh)
             val tileCovers = t.covers.mapNotNull { fresh(it).cover_path }.distinct().take(4)
-            CollectionUi(t.id, t.title, "${ts.size} songs", coverOf(t.cover, ts), ts.map(Song::toUi), tileCovers)
+            CollectionUi(t.id, t.title, "${ts.size} songs", coverOf(t.cover, ts), ts.map(ui), tileCovers)
         },
         shelves = plan.shelves.map { s ->
             val kind = when (s.kind) { ShelfKind.SONGS -> ShelfKindUi.Songs; ShelfKind.ALBUMS -> ShelfKindUi.Albums; ShelfKind.ARTISTS -> ShelfKindUi.Artists }
             val ss = s.songs.map(fresh)
-            ShelfUi(s.title, kind, ss.map(Song::toUi), s.groups.map { g ->
+            ShelfUi(s.title, kind, ss.map(ui), s.groups.map { g ->
                 val gs = g.songs.map(fresh)
                 val sub = if (kind == ShelfKindUi.Albums) fresh(g.cover).artist else "${gs.size} songs"
-                CollectionUi(g.name, g.name, sub, coverOf(g.cover, gs), gs.map(Song::toUi))
+                CollectionUi(g.name, g.name, sub, coverOf(g.cover, gs), gs.map(ui))
             })
         },
         mixes = mixList.map { m ->
             val ms = m.songs.map(fresh)
             val sub = m.subtitle.ifBlank { ms.take(3).joinToString(", ") { it.artist } }
-            CollectionUi(m.id, m.title, sub, null, ms.map(Song::toUi), covers(ms), m.slotLabel)
+            CollectionUi(m.id, m.title, sub, null, ms.map(ui), covers(ms), m.slotLabel)
         },
     )
 }
@@ -3010,10 +3020,13 @@ internal fun buildHomeUi(plan: io.max.paperplay.core.recs.HomeMix, mixList: List
  * it as soon as the services exist, beside the building of the backend. Null when none is saved.
  */
 internal suspend fun loadSavedHome(services: AppServices): HomeUi? {
+    val t0 = kotlin.time.TimeSource.Monotonic.markNow()
+    fun note(what: String) = io.max.paperplay.player.PlayLog.log("start", "Saved Home: $what at ${t0.elapsedNow().inWholeMilliseconds} ms")
     val repo = services.library
-    val raw = repo.pref(HomeSnapshot.PREF) ?: return null
+    val raw = repo.pref(HomeSnapshot.PREF) ?: return null.also { note("none saved") }
     val rows = repo.songsByUniqueIds(HomeSnapshot.idsIn(raw)).associateBy { it.unique_id }
-    val (plan, mixes) = HomeSnapshot.decode(raw) { rows[it] } ?: return null
+    val (plan, mixes) = HomeSnapshot.decode(raw) { rows[it] } ?: return null.also { note("could not be read (${raw.length} chars)") }
+    note("read, ${plan.shelves.size} shelves, ${plan.tiles.size} tiles, ${mixes.size} mixes")
     // Only what is on screen at first is waited for; the rest is decoded as it is scrolled to.
     val firstShelf = plan.shelves.firstOrNull { it.kind == ShelfKind.SONGS }?.songs.orEmpty().take(6)
     val mixLead = mixes.flatMap { it.songs.take(4) }
@@ -3023,7 +3036,8 @@ internal suspend fun loadSavedHome(services: AppServices): HomeUi? {
         launch { SharedCovers.loader.preloadAndWait(plan.tiles.flatMap { it.covers }.mapNotNull { it.cover_path }.distinct(), 160, 350) }
         launch { SharedCovers.loader.preloadAndWait((firstShelf + mixLead).mapNotNull { it.cover_path }, 512, 350) }
     }
-    return buildHomeUi(plan, mixes) { it }
+    // Home never shows a song's language, and reading the lyrics of its ~900 songs for it took 3.5 s before Home could show (22 Dec).
+    return buildHomeUi(plan, mixes, lyricLanguage = false) { it }.also { note("ready with covers, ${it.shelves.size} shelves") }
 }
 
 private const val MAX_SUGGEST_EVENTS = 4_000

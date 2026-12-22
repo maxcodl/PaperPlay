@@ -135,17 +135,23 @@ private fun Main(env: AppEnv, firstRun: Boolean, reuse: Boolean, onTourDone: () 
     // The database, services and backend are built off the UI thread; a blank themed screen shows meanwhile.
     // When only the screen is new (Android dropped it while another app was in front), the running backend is there at once.
     val built by produceState<CoreBackend?>(remember { if (reuse) backends.current { it.alive } else null }) {
+        // Each step of a start is timed in the log, so a slow start can be told apart (services, backend, idle wait).
+        val t0 = kotlin.time.TimeSource.Monotonic.markNow()
+        fun step(what: String) = io.max.paperplay.player.PlayLog.log("start", "$what at ${t0.elapsedNow().inWholeMilliseconds} ms")
         val b = withContext(Dispatchers.Default) {
             // A restore or an erase started before this window was opened finishes first.
             io.max.paperplay.ui.logic.LifeWork.app.idle()
+            step("idle wait done")
             run {
                 val sv = env.createServices()
+                step("services built")
                 // The last page is read while the backend is still being built, so it is ready as soon as the screen is.
                 val saved = sv.scope.async { runCatching { io.max.paperplay.ui.app.loadSavedHome(sv) }.getOrNull() }
-                backends.of(sv, alive = { it.alive }) { CoreBackend(sv).also { it.preloadedHome = saved; it.warmUp() } }
+                backends.of(sv, alive = { it.alive }) { CoreBackend(sv).also { it.preloadedHome = saved; step("backend built"); it.warmUp() } }
             }
         }
         value = b
+        step("ready for the screen")
         env.mark("services ready")
     }
     val backend = built
