@@ -264,7 +264,6 @@ class CoverService(
      */
     suspend fun repairSwapped(onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
         val songs = repo.repo.db.allSongsNow().filter { it.cover_hi_res && it.cover_at == 0L && !it.user_edited && it.chat_id != 0L && it.message_id != 0L && !needsCover(it) }
-        val covers = HashMap<String, CoverPixels?>()
         val found = ArrayList<String>()
         var compared = 0
         var asked = 0
@@ -292,7 +291,9 @@ class CoverService(
                     val posts = (res.getOrNull()?.get("messages") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associateBy { it.long("id") }
                     left = left.filter { s ->
                         val own = posts[s.message_id]?.let(::miniCover)?.let(CoverImages::pixels) ?: return@filter true
-                        val shown = covers.getOrPut(s.cover_path!!) { pixelsOf(s.cover_path) }
+                        // Decoded for this comparison only: keeping each picture (~250 KB) for the whole run filled the heap after a
+                        // few thousand songs and the app was closed for lack of memory (22 Dec).
+                        val shown = pixelsOf(s.cover_path)
                         compared++
                         if (!showsSame(own, shown)) found += s.unique_id
                         false
