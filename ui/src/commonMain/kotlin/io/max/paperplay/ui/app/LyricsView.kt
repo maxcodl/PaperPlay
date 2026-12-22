@@ -381,6 +381,11 @@ private fun SyncedLyricsList(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 72.dp, bottom = 180.dp),
             ) {
             itemsIndexed(lines, key = { i, l -> "${l.timeMs}#$i" }) { i, line ->
+                // A blank line (an instrumental break in the file) is a small gap, not a whole empty row: two of them left a hole.
+                if (line.text.isBlank() && line.secondary.isNullOrBlank()) {
+                    Spacer(Modifier.fillMaxWidth().height(if (large) 10.dp else 6.dp))
+                    return@itemsIndexed
+                }
                 val targetAlpha = lyricsLineAlpha(i, current, dark)
                 val alpha by animateFloatAsState(targetAlpha, motionTween(Motion.STANDARD), label = "lyricAlpha")
                 val secAlpha = (alpha * 0.78f).coerceIn(0.28f, 0.85f)
