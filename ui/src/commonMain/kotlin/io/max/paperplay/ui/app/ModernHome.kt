@@ -450,8 +450,13 @@ private fun ModernSongShelf(
                     Modifier
                         .width(coverSize)
                         .pressScale(press, Motion.Micro.CardPressScale)
-                        // The press area follows the cover's corners, 2 dp out.
-                        .clip(RoundedCornerShape(cornerRadius(20.dp, CornerArea.Covers) + 2.dp))
+                        // The press area follows the cover's corners, 2 dp out, at the top. The bottom corners stay small: the text is 2 dp from
+                        // the edge and the cover's corner (22 dp or more) cut off the first letter of the artist (22 Dec).
+                        .clip(
+                            (cornerRadius(20.dp, CornerArea.Covers) + 2.dp).let { top ->
+                                RoundedCornerShape(topStart = top, topEnd = top, bottomStart = 8.dp, bottomEnd = 8.dp)
+                            },
+                        )
                         .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) {
                             actions.play(songs, i)
                         }
