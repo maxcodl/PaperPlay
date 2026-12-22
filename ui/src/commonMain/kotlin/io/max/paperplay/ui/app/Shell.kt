@@ -529,19 +529,23 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                         .semantics { if (playerController.isCovered) hideFromAccessibility() },
                 ) {
                 if (navCopy) AppBackground(prefs, pb.current?.coverUri, base, playing = false, visible = !playerController.isCovered, snow = prefs.christmasOn)
-                Box(Modifier.fillMaxSize().padding(top = top, start = sideStart + railWidth, end = sideEnd)) {
+                Box(Modifier.fillMaxSize().padding(start = sideStart + railWidth, end = sideEnd)) {
                     // Each page is drawn from its own key, so the page that is leaving keeps showing what it showed.
                     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
                     // A tab remembers where its list was scrolled to while you are on another page.
                     val tabStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     val pageFor: @Composable (PageKey) -> Unit = { k ->
                     val d = k.detail
+                    // Home scrolls behind the status bar (edge to edge, 22 Dec) and keeps the bar's height as room at the top of its list;
+                    // the other pages still start below the bar.
+                    val edgeToEdge = !k.settings && d == null && k.tab == 0
+                    Box(if (edgeToEdge) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(top = top)) {
                     when {
                         k.settings -> CompositionLocalProvider(LocalSettingsInfo provides true) { SettingsHost(settingsStack, prefs, conn, songs.size, backend, onRestore, ::goBack, barsHeight, deep = settingsDeep) }
                         d != null -> DetailScreen(d, backend, currentId, actions, ::goBack, barsHeight)
                         k.tab == 0 -> HomeScreen(
                             lib, home, favorites, currentId, conn, scan, actions,
-                            { d2 -> navigate { detail = d2 } }, barsHeight, name = prefs.profileName, warm = homeWarm,
+                            { d2 -> navigate { detail = d2 } }, barsHeight, name = prefs.profileName, warm = homeWarm, topPadding = top,
                             onProfile = { navigate { tab = 3; profilePage = null; detail = null; settings = false } },
                             onLibraryTab = { sel -> navigate { tab = 2; libraryTab = sel; detail = null; settings = false } },
                             onRefreshMixes = { backend.refreshMixes(); actions.notice("Refreshing daily mixes") },
@@ -575,6 +579,15 @@ fun MainShell(backend: CoreBackend, prefs: UiPrefs, onRestore: () -> Unit, open:
                             updates = backend.services.updates,
                             backend = backend, recents = recents, onPlay = actions.play,
                         )
+                    }
+                    // A fade behind the clock and battery keeps them readable over what scrolls under them.
+                    if (edgeToEdge) Box(
+                        Modifier.fillMaxWidth().height(top + 12.dp).background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(MaterialTheme.colorScheme.background.copy(alpha = 0.85f), androidx.compose.ui.graphics.Color.Transparent),
+                            ),
+                        ),
+                    )
                     }
                     }
                     // Tabs stay built once opened: building Search or Home from scratch on every switch took 60 to 150 ms (a visible hitch).

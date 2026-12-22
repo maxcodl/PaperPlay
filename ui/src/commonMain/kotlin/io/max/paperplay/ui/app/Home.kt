@@ -100,6 +100,8 @@ fun HomeScreen(
     onProfile: (() -> Unit)? = null,
     onLibraryTab: ((Int) -> Unit)? = null,
     onRefreshMixes: (() -> Unit)? = null,
+    /** Room for the status bar at the top of the list: Home scrolls behind it. */
+    topPadding: Dp = 0.dp,
 ) {
     if (io.max.paperplay.ui.theme.LocalModernTokens.current.enabled && io.max.paperplay.ui.isPhone) {
         ModernHomeScreen(
@@ -116,6 +118,7 @@ fun HomeScreen(
             name = name,
             warm = warm,
             onRefreshMixes = onRefreshMixes,
+            topPadding = topPadding,
         )
         return
     }
@@ -169,7 +172,7 @@ fun HomeScreen(
     val land = io.max.paperplay.ui.isPhone && maxWidth > maxHeight
     val homeListState = androidx.compose.foundation.lazy.rememberLazyListState()
     DesktopScrollHost(homeListState, Modifier.fillMaxSize()) { scrollMod ->
-    LazyColumn(scrollMod, state = homeListState, contentPadding = PaddingValues(bottom = bottomPadding)) {
+    LazyColumn(scrollMod, state = homeListState, contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding)) {
         if (land && ready && rewindCard != null) item(key = "rewind") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(0.8f)) { HomeHeader(name, message) }

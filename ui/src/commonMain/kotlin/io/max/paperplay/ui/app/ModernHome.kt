@@ -121,6 +121,7 @@ internal fun ModernHomeScreen(
     name: String = "",
     warm: Boolean = true,
     onRefreshMixes: (() -> Unit)? = null,
+    topPadding: Dp = 0.dp,
 ) {
     val tokens = LocalModernTokens.current
     val prefs = LocalUiPrefs.current
@@ -164,7 +165,7 @@ internal fun ModernHomeScreen(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding + 28.dp),
+        contentPadding = PaddingValues(top = topPadding + 12.dp, bottom = bottomPadding + 28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "modern_header", contentType = "header") {
