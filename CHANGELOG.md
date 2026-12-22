@@ -2,6 +2,38 @@
 
 All notable changes to PaperPlay are listed here, newest first. Each stable release adds its section automatically.
 
+## [1.29.4] - 2026-12-22
+
+### Other changes
+- Checklist: settings and chip fixes confirmed ([`b92345e`](https://github.com/maxcodl/PaperPlay/commit/b92345efe4648b5f4b1cac77c99ba28df4175cf6))
+- Library upkeep jobs have their own buttons: a spinner while they run, progress and result under the row ([`28e959d`](https://github.com/maxcodl/PaperPlay/commit/28e959dad756818408c4050eb22670b08bf5dfb5))
+- Repair swapped covers no longer runs the app out of memory: each picture is dropped after its comparison ([`64d54cd`](https://github.com/maxcodl/PaperPlay/commit/64d54cd69790995a9ac7f02d7cef6268dfb69d1a))
+- About page in cards like the other settings, arrows end where switches end, room under the last row of every settings card, settings pages keep their scroll when coming back ([`131543d`](https://github.com/maxcodl/PaperPlay/commit/131543d642580ee9ecbd508d05e463d1b9494272))
+- Checklist: Home start time, DAC switch and volume after a kill ([`e1f862a`](https://github.com/maxcodl/PaperPlay/commit/e1f862a7d728288b8169312385c1459a165a8751))
+- DAC volume stays normal after the app is killed in Bit-perfect: the driver is told the DAC's own level instead of closing and taking it again ([`da0d953`](https://github.com/maxcodl/PaperPlay/commit/da0d9535ca1ee95a72dad6b152efe305ca933420))
+- Home shows 2.5 s sooner after a fresh start: the saved page skips reading lyrics for languages, start steps timed in the log ([`f6bf8b1`](https://github.com/maxcodl/PaperPlay/commit/f6bf8b1bddce1bf93ed5b2b727e02f387b22c3cc))
+- Modern Home song cards no longer cut the first letter of the artist: small bottom corners ([`7f4ac1e`](https://github.com/maxcodl/PaperPlay/commit/7f4ac1eb4467fd0feaf2a3f7ad8497bc6a5496f1))
+- A blank line in synced lyrics is a small gap, not an empty row ([`d61fde3`](https://github.com/maxcodl/PaperPlay/commit/d61fde39ecf93f6521748f4976a5021fdf82bfa6))
+- Storage trim leaves alone the bot that holds the song playing or next, cover repair asks Telegram slowly and retries a refused batch, developer options can be turned off ([`2f5f6b1`](https://github.com/maxcodl/PaperPlay/commit/2f5f6b1cf4fbb57a061fe956533150ab643b9a1d))
+- A saved song gets the sharper cover inside its file when it plays, install button shows it is starting, choose an installer app, artist chips no longer cut beside the add button, daily mixes named after an artist only when the artist fills the mix ([`c5849de`](https://github.com/maxcodl/PaperPlay/commit/c5849de2e821fe0bd544b26df4f22c5ebfa8ce69))
+- No Telegram rate limit at start, a deleted song file starts again quickly, hand-chosen covers reach the other device within minutes, Bit-perfect switch back on the phone equalizer, background settings joined with colours ([`3af8f68`](https://github.com/maxcodl/PaperPlay/commit/3af8f6895890b43177d5ea39a5a9afc7505007d6))
+- Telegram sync keeps one file per kind and no longer sends the library on every app switch; full covers for songs added from an index; a chosen song starts sooner; settings shown once; lyrics stay open after an app switch ([`8e3e953`](https://github.com/maxcodl/PaperPlay/commit/8e3e9535cd65d4518f01f528158c068feaa347f9))
+- Bit-perfect finds the DAC again after a replug, shake clears the snow, one chip per artist, songs from indexed chats show their own cover, hide songs repeated in other chats ([`8cc898d`](https://github.com/maxcodl/PaperPlay/commit/8cc898d5088cace917beac3ce089a2f805b76728))
+- Snow draws the PC window half as often ([`f1cdc0a`](https://github.com/maxcodl/PaperPlay/commit/f1cdc0a734ac7c12670def9b12b448d4e123e0f1))
+- Spotify refresh matches all lists once at the end instead of after every list ([`d593a6b`](https://github.com/maxcodl/PaperPlay/commit/d593a6bc9af5a005f135d83c7deeb4822e7a58b2))
+- Checklist and rules for the phone sound and snow work ([`eec0c82`](https://github.com/maxcodl/PaperPlay/commit/eec0c82ad5771713e020e52b7c6f476b15f30c50))
+- PC gives unused memory back sooner and compiles with less work ([`a93b4be`](https://github.com/maxcodl/PaperPlay/commit/a93b4be6b8f5277928de39da7478e0d4e018ff7d))
+- Snow moves smoothly, lies in the full player and piles up from falling flakes; no white blocks on the PC; message when the DAC must be replugged ([`9f3662c`](https://github.com/maxcodl/PaperPlay/commit/9f3662c803a73b64bf7e600d0af2ba979bc19840))
+- Phone sound: bit-perfect no longer freezes or bursts, normal volume is right, the equalizer reacts in under a second; Recently played on Home follows new plays ([`25eb544`](https://github.com/maxcodl/PaperPlay/commit/25eb54422d00937362f3b4f9dabc1df184d1f425))
+- Songs shown as 0:00 match imported playlists, and their length is read while charging ([`30b7e16`](https://github.com/maxcodl/PaperPlay/commit/30b7e161bd23d717a2396ce96235572f24a25af1))
+- Installer and Linux package take the icons from build/icons ([`55025e2`](https://github.com/maxcodl/PaperPlay/commit/55025e28d17db7b6e57b71bedfadb6b01e3b96fe))
+- Christmas icons with a Santa cap, switched by paperplay.christmas ([`8ae583c`](https://github.com/maxcodl/PaperPlay/commit/8ae583c1fef4f62c5e64b9cd276d9fd075faf063))
+- Snow on bars starts with three minutes lying, so it reads as snow at once ([`128599b`](https://github.com/maxcodl/PaperPlay/commit/128599ba477ff1c673a9b42bdb038d5a04d693e2))
+- One switch for the Christmas season: paperplay.christmas in gradle.properties ([`6e01b3d`](https://github.com/maxcodl/PaperPlay/commit/6e01b3dee4ed22e0c342469827042f35e827a50f))
+- PC: snow on the player bar, sidebar and page panel; snow kept across a resize ([`57648c9`](https://github.com/maxcodl/PaperPlay/commit/57648c999ed89c63678a4e56591dff633a9b93ed))
+
+**Full changes:** [v1.29.3...v1.29.4](https://github.com/maxcodl/PaperPlay/compare/v1.29.3...v1.29.4)
+
 ## [1.29.3] - 2026-12-20
 
 ### Other changes
