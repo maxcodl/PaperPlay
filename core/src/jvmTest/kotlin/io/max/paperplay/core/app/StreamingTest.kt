@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
@@ -149,6 +150,38 @@ class StreamingTest {
         val s = song(1, size = data.size.toLong(), durationSec = 10).copy(remote_id = ACCOUNT_REMOTE)
         assertContentEquals(data.copyOfRange(0, 100), resolver.resolve(s).source!!.read(0, 100))
         assertTrue(claimedBy === sender)
+    }
+
+    /**
+     * Storage clean-up deleted a finished file, but TDLib still called it complete (22 Dec, "Mask Off" took 62 s to start). The new download
+     * goes into a file TDLib makes full length at once, empty where nothing came yet: those bytes are not music and must not be served.
+     */
+    @Test
+    fun aDeletedFileIsReadOnlyWhereTheNewDownloadHasArrived() = runBlocking {
+        val data = ByteArray(4096) { (it * 5 + 1).toByte() }
+        val temp = Files.createTempFile("pp-again", ".bin").toFile().apply { writeBytes(data.copyOf(1000) + ByteArray(data.size - 1000)); deleteOnExit() }
+        val arrived = java.util.concurrent.atomic.AtomicBoolean(false)
+        val fake = FakeTdNative { _, req ->
+            when (req["@type"]!!.jsonPrimitive.content) {
+                "getMessage" -> {
+                    val m = messageReply(req, 10, "/gone/song.flac", completed = true, size = data.size.toLong())
+                    val audio = m["content"]!!.jsonObject["audio"]!!.jsonObject
+                    val file = audio["audio"]!!.jsonObject
+                    val local = JsonObject(file["local"]!!.jsonObject + ("downloaded_prefix_size" to JsonPrimitive(data.size.toLong())))
+                    listOf(JsonObject(m + ("content" to JsonObject(m["content"]!!.jsonObject + ("audio" to JsonObject(audio + ("audio" to JsonObject(file + ("local" to local)))))))))
+                }
+                "downloadFile" -> listOf(fileReply(req, 10, temp.absolutePath, completed = false, active = true, downloaded = 1000L))
+                "getFileDownloadedPrefixSize" -> {
+                    val at = req["offset"]!!.jsonPrimitive.long
+                    listOf(sizeReply(req, if (arrived.get()) data.size - at else maxOf(0L, 1000L - at)))
+                }
+                else -> listOf(okReply(req))
+            }
+        }
+        val client = TdClient(TdRuntime(fake, scope, Dispatchers.IO), config).also { it.start() }
+        val src = TdStreamSource({ client }, song(1, size = data.size.toLong(), durationSec = 10))
+        scope.launch { kotlinx.coroutines.delay(500); temp.writeBytes(data); arrived.set(true) }
+        assertContentEquals(data.copyOfRange(2000, 2100), src.read(2000, 100))
     }
 
     @Test

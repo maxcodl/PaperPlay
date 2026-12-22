@@ -139,7 +139,7 @@ internal fun EqCurveSection(
             ) {
                 AppIcon(Icons.Rounded.ChevronRight, "Browse presets")
             }
-            if (backend.hasBass && !isPhone) {
+            if (backend.hasBass) {
                 RowDivider()
                 BitPerfectRow(backend)
             }

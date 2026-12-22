@@ -180,7 +180,7 @@ private val telegramPages = setOf("channels", "tgsync", "repair", "recover", "du
 internal val LocalPageBottomPadding = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 internal val subTitles = mapOf(
-    "look_style" to "Style", "look_colours" to "Colours", "look_background" to "Background", "look_player" to "Player screen", "look_shapes" to "Shapes", "look_bars" to if (isPhone) "Bars" else "Sidebar and player bar", "look_motion" to "Motion", "glass" to "Glass",
+    "look_style" to "Style", "look_colours" to "Colours and background", "look_player" to "Player screen", "look_shapes" to "Shapes", "look_bars" to if (isPhone) "Bars" else "Sidebar and player bar", "look_motion" to "Motion", "glass" to "Glass",
     "channels" to "Channels and chats", "bots" to "Bots", "account" to "Your account", "log" to "Activity log",
     "repair" to "Scan library", "recover" to "Recover songs", "folders" to "Music folders", "exports" to "Saved export lists", "cache" to "Cache manager", "sort" to "Sort General", "dupes" to "Find duplicates", "missing" to "Song info left", "uploadhub" to "Upload songs", "mixlearn" to "Mixes and learning", "nevermixes" to "Excluded from mixes", "weather" to "Weather",
     "permissions" to "Permissions", "conn" to "Connection", "tgsync" to "Telegram sync", "netplay" to "Network play", "index" to "Chats and channels", "eq" to "Equalizer", "listenbrainz" to "ListenBrainz", "stats" to "Listening statistics", "rewind" to "Rewind", "credentials" to "Bots", "profile" to "Profile", "usb_audio" to "USB DAC", "usb_probe" to "USB probe", "developer" to "Developer", "offline" to "Offline mode", "motion_lab" to "Motion Lab", "changelog" to "Change log",
@@ -272,8 +272,7 @@ internal fun SettingsPage(
                 SettingsCard(icon, title, subtitle, { focusedSetting = null; stack.add(page) }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             SectionLabel("Look")
             card(Icons.Rounded.AutoAwesome, "Style", "App style, icons, player", "look_style")
-            card(Icons.Rounded.Palette, "Colours", "Light, dark and colour source", "look_colours")
-            card(Icons.Rounded.Wallpaper, "Background", "Behind every page", "look_background")
+            card(Icons.Rounded.Palette, "Colours and background", "Light, dark, colour source and what is behind every page", "look_colours")
             SectionLabel("Parts")
             card(Icons.Rounded.MusicNote, "Player screen", "Backdrop, buttons, progress bar", "look_player")
             card(Icons.Rounded.ViewDay, if (isPhone) "Bars" else "Sidebar and player bar", if (isPhone) "Navigation bar" else "Sidebar and bottom bar", "look_bars")
@@ -325,8 +324,9 @@ internal fun SettingsPage(
                 }
                 if (pickCustom) ColorPickerDialog("Custom colour", Color(prefs.customAccent), { prefs.putCustomAccent(it.toArgbInt()) }, { pickCustom = false })
             }
+            // Background was its own page with one row when Plain; both decide how the app looks around the music (owner, 22 Dec).
+            BackgroundSettings(prefs)
         }
-        "look_background" -> BackgroundSettings(prefs)
         "look_player" -> {
             val modern = resolveEffectivePlayerStyle(prefs, isAndroid = isPhone) == PlayerStyle.Modern || prefs.uiStyle == UiStyle.Modern
             if (modern) {

@@ -48,6 +48,16 @@ class BotSyncTransportTest {
         assertEquals(id(12), high)
     }
 
+    /** 22 Dec: two requests back to back at every start, and Telegram refused the second ("Too Many Requests", wait 13 s). */
+    @Test
+    fun nothingNewIsOneRequest() = runBlocking {
+        val ch = Channel(5 to "paperplay-sync-a-1.pps", 9 to "paperplay-sync-b-2.pps")
+        val (docs, high) = probeSyncDocs(known = listOf(id(5), id(9)), high = id(9), window = 5, fetch = ch::fetch)
+        assertEquals(listOf("paperplay-sync-b-2.pps", "paperplay-sync-a-1.pps"), docs.map { it.fileName })
+        assertEquals(id(9), high)
+        assertEquals(1, ch.calls)
+    }
+
     @Test
     fun stopsAtTheFirstEmptyWindow() = runBlocking {
         val ch = Channel(3 to "paperplay-sync-a-1.pps", 20 to "paperplay-sync-b-1.pps")

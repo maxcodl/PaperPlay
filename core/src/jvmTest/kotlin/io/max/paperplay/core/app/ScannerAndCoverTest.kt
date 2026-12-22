@@ -690,6 +690,37 @@ class ScannerAndCoverTest {
         assertEquals(1000L, freed)
     }
 
+    /** 22 Dec: every launch asked Telegram for 200 ids past the end of each chat and got "Too Many Requests". */
+    @Test
+    fun aChatAlreadyReadToItsNewestPostIsNotAskedAgain(): Unit = runBlocking {
+        val (_, repo) = newRepo()
+        val chatId = -1001234567890L
+        repo.addChat(chatId, "Music")
+        repo.setScan(chatId, 5L * MESSAGE_ID_STEP, true)
+        var newest = 5L * MESSAGE_ID_STEP
+        var asked = 0
+        val native = FakeTdNative { _, req ->
+            val extra = req["@extra"]
+            listOf(when (req["@type"]?.jsonPrimitive?.content) {
+                "getChat" -> buildJsonObject {
+                    put("@type", "chat"); extra?.let { put("@extra", it) }; put("id", chatId); put("title", "Music")
+                    put("last_message", buildJsonObject { put("id", newest) })
+                }
+                "getMessages" -> { asked++; buildJsonObject { put("@type", "messages"); extra?.let { put("@extra", it) }; put("messages", buildJsonArray { }) } }
+                else -> buildJsonObject { put("@type", "ok"); extra?.let { put("@extra", it) } }
+            })
+        }
+        val client = TdClient(TdRuntime(native, scope, Dispatchers.IO), config).also { it.start() }
+        val scanner = Scanner(repo, scope, minPause = 1.milliseconds)
+        scanner.attach(client)
+        assertNotNull(scanner.scanChat(repo.chat(chatId)!!))
+        assertEquals(0, asked)
+        // A newer post: the chat is read again.
+        newest = 6L * MESSAGE_ID_STEP
+        scanner.scanChat(repo.chat(chatId)!!)
+        assertTrue(asked > 0)
+    }
+
     @Test
     fun scannerSavesUnshiftedForumTopicIdForCreatedAndEditedTopics(): Unit = runBlocking {
         val (db, repo) = newRepo()

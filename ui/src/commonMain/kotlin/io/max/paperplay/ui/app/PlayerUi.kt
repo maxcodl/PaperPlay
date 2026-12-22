@@ -991,7 +991,7 @@ internal fun OutputInfoDialog(song: SongUi, backend: PlayerControls, onDismiss: 
     }
 }
 
-/** The PC's switch for untouched output (the phone's is on the USB DAC page), drawn like the Equalizer switch under it. Equalizer, bass, levelling and profile keep their settings and come back when it is off. */
+/** The switch for untouched output (on the phone also on the USB DAC page), drawn like the Equalizer switch under it. Equalizer, bass, levelling and profile keep their settings and come back when it is off. */
 @Composable
 internal fun BitPerfectRow(backend: PlayerControls) {
     if (!backend.hasBass) return
@@ -999,6 +999,8 @@ internal fun BitPerfectRow(backend: PlayerControls) {
     val bluetooth = backend.outputInfo.collectAsState().value?.bluetooth == true
     val subtitle = if (bluetooth) {
         "Not available on Bluetooth: the sound is always re-encoded on the way. Kept per output, so it comes back on other outputs."
+    } else if (io.max.paperplay.ui.isPhone) {
+        "Sends music straight to your USB DAC, without Android's mixing or resampling."
     } else {
         "Plays the file untouched through exclusive output. The equalizer and bass are bypassed, and other apps go quiet."
     }

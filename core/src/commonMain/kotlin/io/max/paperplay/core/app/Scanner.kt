@@ -581,6 +581,14 @@ class Scanner(
                 chatTitle = meta.title
                 repo.renameChat(chat.id, chatTitle)
             }
+            // The chat's newest post is known and already read: nothing to ask. Each launch asked for 200 ids past the end of every chat,
+            // and Telegram answered "Too Many Requests" a few seconds after opening the app (22 Dec, every launch).
+            if (!full && persist && chat.walk_done && last != null && meta.lastMessageId in 1..last) {
+                io.max.paperplay.player.PlayLog.log("scan", "$chatTitle: no new posts (newest ${meta.lastMessageId / MESSAGE_ID_STEP}, read up to ${last / MESSAGE_ID_STEP})")
+                caughtUp.update { it + chat.id }
+                return seen
+            }
+            if (!full) io.max.paperplay.player.PlayLog.log("scan", "$chatTitle: checking for new posts after ${(last ?: 0) / MESSAGE_ID_STEP}, newest known ${meta.lastMessageId / MESSAGE_ID_STEP}")
             val knownEnd = maxOf(endHint, rows.lastOrNull()?.message_id ?: 0, last ?: 0, meta.lastMessageId)
             val window = ArrayDeque<JsonObject>()
             val clockMark = kotlin.time.TimeSource.Monotonic

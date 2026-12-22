@@ -31,8 +31,11 @@ class CoversSection(
 ) : SyncSection {
     override val kind = "covers"
     override val heavy = true
-    /** Megabytes: not more often than every six hours (Sync now does not wait). */
-    override val minIntervalMs = 6 * 3600_000L
+    /**
+     * Megabytes, but only sent when a cover was chosen by hand (the stamp), so a new choice goes with the next sync, at most every ten
+     * minutes. Six hours made a cover chosen on the phone miss the PC for the rest of the day (22 Dec). Sync now does not wait.
+     */
+    override val minIntervalMs = 10 * 60_000L
 
     override fun stamp(): String = stamp.invoke()
 

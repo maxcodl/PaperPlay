@@ -13,7 +13,7 @@ internal val settingHits = listOf(
     h("Full-screen player", "look_style", "player style modern default"),
     h("Theme", "look_colours", "light dark system"), h("True black", "look_colours", "amoled dark"),
     h("Colours from", "look_colours", "accent colour color song cover wallpaper dynamic monet"),
-    h("Background", "look_background", "wallpaper gradient animated cover"),
+    h("Background", "look_colours", "wallpaper gradient animated cover blur dim snow stars aurora bubbles"),
     h("Backdrop blur", "look_player", "player background"), h("Buttons", "look_player", "player solid glass outline"),
     h("Own button corners", "look_player", "player round square"), h("Icon colour", "look_player", "player gradient themed"),
     h("Coloured play button", "look_player"), h("Progress bar", "look_player", "seek aurora squiggly wave"),

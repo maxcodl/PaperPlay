@@ -33,12 +33,17 @@ internal data class ProbedMessage(val id: Long, val doc: SyncDoc?)
  * in windows until one window holds no message at all. Returns the documents and the new highest id.
  */
 internal suspend fun probeSyncDocs(
-    known: List<Long>, high: Long, window: Int = 50, fetch: suspend (List<Long>) -> List<ProbedMessage>,
+    known: List<Long>, high: Long, window: Int = 20, fetch: suspend (List<Long>) -> List<ProbedMessage>,
 ): Pair<List<SyncDoc>, Long> {
     val docs = LinkedHashMap<Long, SyncDoc>()
     var top = high
-    if (known.isNotEmpty()) for (m in fetch(known)) { m.doc?.let { docs[m.id] = it }; top = maxOf(top, m.id) }
-    var from = top
+    // The known ids and the first window above them go in one request: two back to back at every start got "Too Many Requests" (22 Dec).
+    val start = maxOf(high, known.maxOrNull() ?: 0L)
+    val first = (1..window).map { start + it * MESSAGE_ID_STEP }
+    val got = fetch(known + first)
+    for (m in got) { m.doc?.let { docs[m.id] = it }; top = maxOf(top, m.id) }
+    if (got.none { it.id > start }) return docs.values.sortedByDescending { it.messageId } to top
+    var from = first.last()
     while (true) {
         val ids = (1..window).map { from + it * MESSAGE_ID_STEP }
         val found = fetch(ids)

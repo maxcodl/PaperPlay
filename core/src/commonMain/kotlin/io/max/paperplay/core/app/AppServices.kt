@@ -1153,7 +1153,9 @@ class AppServices(
                 launch {
                     delay(20.seconds)
                     try {
-                        // Only posts newer than the last read; a full read of a chat is started by hand from Scan library.
+                        // Only posts newer than the last read; a full read of a chat is started by hand from Scan library. Two minutes
+                        // after opening: at 20 s the main bot's first request got "Too Many Requests" on every launch (22 Dec).
+                        delay(100.seconds)
                         scanner.catchUp()
                     } catch (e: CancellationException) {
                         throw e

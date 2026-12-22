@@ -266,18 +266,28 @@ class TdStreamSource(
             readRange(path, offset, n)
         } catch (e: Exception) {
             PlayLog.log("file", "\"${song.title}\": file moved or gone at $path (${e.message}); asking TDLib for the new path")
-            path = ""
-            block = null
+            forgetFile()
             return null
         }
         if (bytes.isEmpty()) {
             // An empty read of a file that should hold these bytes: the file was replaced or cut; ask TDLib for the current path.
-            path = ""
-            block = null
+            forgetFile()
             return null
         }
         block = Block(offset, bytes)
         return if (bytes.size <= want) bytes else bytes.copyOf(want)
+    }
+
+    /**
+     * The file is not where TDLib said: what was known about it is dropped. A storage clean-up can delete a finished file while TDLib still
+     * calls it complete; the new download then goes into a file of full length that is empty where nothing came yet, and only TDLib's
+     * downloaded prefix says which bytes are music (22 Dec: those empty bytes were played and the song took 62 s to start).
+     */
+    private fun forgetFile() {
+        path = ""
+        block = null
+        completed = false
+        prefix = 0L
     }
 
     private suspend fun readAt(offset: Long, length: Int): ByteArray {

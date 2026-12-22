@@ -4,7 +4,6 @@ internal enum class SettingsRoute(val id: String) {
     Style("style"),
     LookStyle("look_style"),
     LookColours("look_colours"),
-    LookBackground("look_background"),
     LookPlayer("look_player"),
     LookShapes("look_shapes"),
     LookBars("look_bars"),

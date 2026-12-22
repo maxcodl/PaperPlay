@@ -194,6 +194,10 @@ class TdClient(private val runtime: TdRuntime, private val config: TdConfig) {
     private suspend fun send(request: JsonObject, timeout: Duration): JsonObject {
         check(clientId >= 0) { "not started" }
         if (request.type !in QUIET) noteAsked(request.type.orEmpty())
+        // Who asked, for a "Too Many Requests" log: taken before the first suspension, while the caller is still on the stack.
+        val caller = if (request.type == "getMessages") Throwable().stackTrace.asSequence()
+            .filter { it.className.startsWith("io.max.") && !it.className.contains("TdClient") }
+            .take(3).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } else ""
         val extra = nextExtra.getAndUpdate { it + 1 }
         val reply = CompletableDeferred<JsonObject>()
         pending.update { it + (extra to reply) }
@@ -209,7 +213,7 @@ class TdClient(private val runtime: TdRuntime, private val config: TdConfig) {
                 io.max.paperplay.core.app.DebugLog.log("td", "$who ${describe(request)} -> $answer (${mark.elapsedNow().inWholeMilliseconds} ms)")
             }
             if (r.type == "error") {
-                if (r["code"]!!.jsonPrimitive.int == 429) io.max.paperplay.player.PlayLog.log("td", "$who ${describe(request)} -> ${r["message"]?.jsonPrimitive?.contentOrNull}. Asked in the last 30 s: ${askedLately()}")
+                if (r["code"]!!.jsonPrimitive.int == 429) io.max.paperplay.player.PlayLog.log("td", "$who ${describe(request)} -> ${r["message"]?.jsonPrimitive?.contentOrNull}. Asked in the last 30 s: ${askedLately()}" + if (caller.isNotEmpty()) ". Asked by $caller" else "")
                 io.max.paperplay.core.app.appLog("td", "error ${r["code"]!!.jsonPrimitive.int} ${r["message"]!!.jsonPrimitive.content} for ${request["@type"]?.jsonPrimitive?.content}" + if (request["@type"]?.jsonPrimitive?.content == "sendMessage") " request=${request.toString().take(700)}" else "")
                 throw TdError(r["code"]!!.jsonPrimitive.int, r["message"]!!.jsonPrimitive.content)
             }

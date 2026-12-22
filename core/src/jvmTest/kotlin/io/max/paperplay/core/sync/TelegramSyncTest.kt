@@ -130,6 +130,30 @@ class TelegramSyncTest {
         assertEquals(2, files().size, "the library and the big file go up alone: ${files()}")
     }
 
+    /** 22 Dec: a cover chosen by hand on the phone at 11:30 waited until the next six hours were up (the last covers file was from 10:28). */
+    @Test fun aCoverChosenByHandGoesUpWithTheNextSyncNotHoursLater() = runBlocking {
+        val covers = mutableMapOf("s1" to (5L to byteArrayOf(1)))
+        val section = CoversSection(
+            stamp = { covers.values.sumOf { it.first }.toString() },
+            rows = { covers.map { (id, c) -> CoverRow(id, c.first, "", c.second) } },
+            localAt = { covers[it]?.first }, save = { _, _, _, _ -> },
+        )
+        val settings = MapSettings().also { it.put(TgSyncKeys.ON, "1"); it.put(TgSyncKeys.CHAT, "-1001") }
+        val sync = TelegramSync(
+            FakeTransport(ch), FakeLibrary(lib("s1")), settings, MapSecrets(), scope, { "p" }, "Phone", "1.26.0", 16, { now++ },
+            sleep = { sleeps += it; gate.receive() }, iterations = 1000, sections = listOf(section),
+        )
+        sync.setPasscode("correct horse")
+        sync.publish()
+        fun coverFiles() = files().filter { it.contains("covers") }
+        val first = coverFiles()
+        assertEquals(1, first.size)
+        covers["s1"] = 9L to byteArrayOf(2)
+        now += TelegramSync.DEBOUNCE_MS
+        sync.publish()
+        assertTrue(coverFiles().isNotEmpty() && coverFiles() != first, "the new cover went up: ${files()}")
+    }
+
     @Test fun twoDevicesConverge() = runBlocking {
         val a = Dev("a", LibraryState(mapOf("s1" to SongSync("one", false, 5, true, 9, 0, 0, null))))
         val b = Dev("b", LibraryState(mapOf("s1" to song("uno", 7), "s2" to song("two"))))
