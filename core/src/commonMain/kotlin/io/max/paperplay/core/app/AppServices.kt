@@ -1388,8 +1388,14 @@ class AppServices(
         fun report(name: String, r: Result<JsonObject?>) = activityLog("Storage", "Trim $name to ${share / (1L shl 20)} MB: " + r.fold(
             { it?.let { s -> "deleted ${s.long("count") ?: 0} files, ${(s.long("size") ?: 0) / (1L shl 20)} MB" } ?: "not connected" },
             { "failed: ${it.message}" }))
-        report("account", runCatching { account.trimDownloads(share, open = full) })
-        for (b in botPool.bots.value) report("bot ${b.id}", runCatching { botPool.clientOf(b.id)?.call(optimizeRequest(share), 300.seconds) })
+        // TDLib's 10-minute immunity does not hold on the phone (a file played a minute before, and one still downloading, were deleted
+        // on 22 Dec): a store that serves a song playing or queued next is left for a later round.
+        val busy = busyStores(resolver.activeIds().mapNotNull { library.songByUniqueId(it)?.remote_id })
+        fun skipped(name: String) = activityLog("Storage", "Trim $name: skipped, it holds the song playing or next")
+        if (busy.account) skipped("account") else report("account", runCatching { account.trimDownloads(share, open = full) })
+        for (b in botPool.bots.value) {
+            if (b.id in busy.bots) skipped("bot ${b.id}") else report("bot ${b.id}", runCatching { botPool.clientOf(b.id)?.call(optimizeRequest(share), 300.seconds) })
+        }
         if (!full) return
         runCatching { pruneMainOrphans() }.onFailure { activityLog("Storage", "Main bot orphan cleanup failed: ${it.message}") }
         // TDLib's optimizer skips unfinished downloads, so the account's and extra bots' `temp` files older than a day go here.

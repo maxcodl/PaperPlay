@@ -377,6 +377,12 @@ const val BOT_REMOTE_PREFIX = "bot:"
 fun botRemote(botId: Long, remote: String) = "$BOT_REMOTE_PREFIX$botId:$remote"
 
 /** The bot that owns a song with this remote id, or null for the main bot, the account and the rest. */
+/** The Telegram stores (extra bots by id, the account) whose files the songs with these remote ids are read from. */
+class BusyStores(val bots: Set<Long>, val account: Boolean)
+
+fun busyStores(remotes: Collection<String>): BusyStores =
+    BusyStores(remotes.mapNotNull(::botOwnerOf).toSet(), remotes.any { it == ACCOUNT_REMOTE })
+
 fun botOwnerOf(remote: String): Long? =
     if (remote.startsWith(BOT_REMOTE_PREFIX)) remote.removePrefix(BOT_REMOTE_PREFIX).substringBefore(':').toLongOrNull() else null
 

@@ -206,6 +206,17 @@ class StreamingTest {
     }
 
     @Test
+    fun theStoresOfSongsPlayingOrNextAreKeptFromTheTrim() {
+        // 22 Dec: the trim of bot 9017875995 deleted the file of the song it was playing.
+        val busy = busyStores(listOf("bot:9017875995:CQACAgUAAyEG", "CQACAgIAAyEF", ACCOUNT_REMOTE))
+        assertEquals(setOf(9017875995L), busy.bots)
+        assertTrue(busy.account)
+        val idle = busyStores(listOf("CQACAgIAAyEF"))
+        assertTrue(idle.bots.isEmpty())
+        assertFalse(idle.account)
+    }
+
+    @Test
     fun aSongWhoseFileIsAlreadyHereReportsItOnceSoItsCoverCanBeRead() = runBlocking {
         val data = ByteArray(4096) { (it * 3).toByte() }
         val tmp = Files.createTempFile("pp-here", ".bin").toFile().apply { writeBytes(data); deleteOnExit() }

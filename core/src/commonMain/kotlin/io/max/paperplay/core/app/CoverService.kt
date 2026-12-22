@@ -269,17 +269,26 @@ class CoverService(
         var compared = 0
         var asked = 0
         for ((source, ofClient) in songs.groupBy { (if (botOwnerOf(it.remote_id) != null) tdFor(it) else td()) to it.chat_id }) {
-            for (chunk in ofClient.chunked(100)) {
+            // Telegram counts each id of getMessages for a bot: 100 at once was refused (22 Dec), so small batches.
+            for (chunk in ofClient.chunked(REPAIR_BATCH)) {
                 var left: List<Song> = chunk
                 for (client in listOfNotNull(source.first, accountClient()).distinct()) {
                     if (left.isEmpty()) break
-                    if (!reserveTdSlot()) delay(maxOf(1_000L, tdBlockedUntil - clock()))
-                    val res = withTimeoutOrNull(20.seconds) {
-                        runCatchingCancellable {
-                            client.call(request("getMessages") { put("chat_id", source.second); put("message_ids", JsonArray(left.map { JsonPrimitive(it.message_id) })) })
-                        }
-                    } ?: continue
-                    (res.exceptionOrNull() as? TdError)?.let { if (it.code == 429) recordTdRateLimit(it.message) }
+                    var res: Result<JsonObject>? = null
+                    // A refused batch waits the time Telegram names and is asked once more, so its songs are not skipped.
+                    for (attempt in 0..1) {
+                        if (!reserveTdSlot()) delay(maxOf(1_000L, tdBlockedUntil - clock()))
+                        // 16 batches in 30 s were refused (22 Dec): one batch every few seconds stays under the bot's limit.
+                        delay(REPAIR_PAUSE_MS)
+                        res = withTimeoutOrNull(20.seconds) {
+                            runCatchingCancellable {
+                                client.call(request("getMessages") { put("chat_id", source.second); put("message_ids", JsonArray(left.map { JsonPrimitive(it.message_id) })) })
+                            }
+                        } ?: break
+                        val refused = (res.exceptionOrNull() as? TdError)?.takeIf { it.code == 429 } ?: break
+                        recordTdRateLimit(refused.message)
+                    }
+                    if (res == null) continue
                     val posts = (res.getOrNull()?.get("messages") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associateBy { it.long("id") }
                     left = left.filter { s ->
                         val own = posts[s.message_id]?.let(::miniCover)?.let(CoverImages::pixels) ?: return@filter true
@@ -1036,6 +1045,9 @@ class CoverService(
         const val MAX_THUMB_BYTES = 10 * 1024 * 1024
         const val HEAD_BYTES = 3 * 1024 * 1024
         private const val FIRST_TRY_BYTES = 512L * 1024
+        /** Message ids per getMessages in [repairSwapped]. */
+        private const val REPAIR_BATCH = 20
+        private const val REPAIR_PAUSE_MS = 3_000L
         /** A cover this large on its short side is full size and is not looked up again. */
         const val FULL_SIZE_PX = 500
         /** 2: small covers given up on before the cover inside the file was tried are tried once more. */

@@ -1438,6 +1438,10 @@ class CoreBackend(val services: AppServices) : PlayerControls {
         devOptionsUnlocked.value = true
         repo.savePref("dev_options", "true")
     }
+    fun lockDevOptions() {
+        devOptionsUnlocked.value = false
+        repo.savePref("dev_options", "false")
+    }
 
     /** Developer option: switch between unified Bit-perfect path and legacy USB sink without rebuilding. */
     val devUseUnifiedBitPerfect = MutableStateFlow(

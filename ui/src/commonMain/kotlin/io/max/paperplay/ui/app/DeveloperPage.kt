@@ -16,6 +16,12 @@ import kotlinx.coroutines.launch
 /** Settings > About > Developer (phone): tests and experimental options, shown after they were unlocked on the About page. */
 @Composable
 internal fun DeveloperPage(backend: CoreBackend, stack: MutableList<String>) {
+    SettingsSection("Developer options") {
+        NavRow("Turn off developer options", "Hides this page. Tap the version in About 7 times to bring it back.", Icons.Rounded.Block) {
+            backend.lockDevOptions()
+            if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+        }
+    }
     SettingsSection("Look") { DeveloperRows(backend, stack) }
     SettingsSection("USB sound") {
         val chain by backend.sinkChain.collectAsState()
