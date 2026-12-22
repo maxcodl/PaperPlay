@@ -253,6 +253,27 @@ fun SettingsRow(
     }
 }
 
+/**
+ * A row that runs a job: a button on the right, a spinner in it while [busy], and what the job says ([result]) under the row, where
+ * it is seen (22 Dec: the result went to the foot of the page and a tap seemed to do nothing).
+ */
+@Composable
+fun ActionRow(title: String, icon: ImageVector, subtitle: String, button: String, busy: Boolean, result: String?, onRun: () -> Unit) {
+    Column {
+        SettingsRow(title, icon = icon, subtitle = subtitle) {
+            androidx.compose.material3.FilledTonalButton(onRun, enabled = !busy, modifier = Modifier.padding(start = 8.dp)) {
+                if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(button)
+            }
+        }
+        if (result != null) {
+            Text(
+                result, Modifier.padding(start = 60.dp, end = 20.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
 @Composable
 fun NavRow(title: String, subtitle: String? = null, icon: ImageVector? = null, onClick: () -> Unit) =
     SettingsRow(title, icon = icon, subtitle = subtitle, onClick = onClick) { AppIcon(Icons.Rounded.ChevronRight, null, Modifier.offset(x = ARROW_INSET)) }

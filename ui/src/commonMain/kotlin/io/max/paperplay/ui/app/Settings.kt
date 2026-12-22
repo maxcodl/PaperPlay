@@ -467,29 +467,34 @@ internal fun SettingsPage(
                 NavRow("Sort General", "Suggests topics for songs in General. Nothing moves till you confirm", Icons.Rounded.DriveFileMove) { stack.add("sort") }
             }
             SettingsSection("Upkeep") {
-            SettingsRow(
-                "Fix compilation covers", icon = Icons.Rounded.Album,
-                subtitle = "Songs filed under a hits compilation (Bravo Hits, Top 100) get that album's generic cover. This clears their album and cover so the next scan finds the real ones. Songs you edited stay",
-                onClick = { notice.value = "Reset ${backend.resetCompilationInfo()} songs. Run Scan library to look them up again" },
-            )
+            // Each job shows what it says under its own row; the two that run on show a spinner until their last message.
+            var compilation by remember { mutableStateOf<String?>(null) }
+            ActionRow(
+                "Fix compilation covers", Icons.Rounded.Album,
+                "Songs filed under a hits compilation (Bravo Hits, Top 100) get that album's generic cover. This clears their album and cover so the next scan finds the real ones. Songs you edited stay",
+                "Fix", busy = false, result = compilation,
+            ) { compilation = "Reset ${backend.resetCompilationInfo()} songs. Run Scan library to look them up again" }
                 RowDivider()
-            SettingsRow(
-                "Repair swapped covers", icon = Icons.Rounded.Album,
-                subtitle = "Finds covers that show another picture than the song's post in Telegram and puts the right one back. Covers you chose and songs you edited stay",
-                onClick = { backend.repairSwappedCovers { notice.value = it } },
-            )
+            var repair by remember { mutableStateOf<String?>(null) }
+            ActionRow(
+                "Repair swapped covers", Icons.Rounded.Album,
+                "Finds covers that show another picture than the song's post in Telegram and puts the right one back. Covers you chose and songs you edited stay",
+                "Repair", busy = repair?.startsWith("Comparing covers with Telegram") == true, result = repair,
+            ) { backend.repairSwappedCovers { repair = it } }
                 RowDivider()
-            SettingsRow(
-                "Remove songs gone from Telegram", icon = Icons.Rounded.CleaningServices,
-                subtitle = "Asks your account about songs the bot cannot reach, and takes out of the app the ones whose post is gone. Songs still in Telegram stay",
-                onClick = { backend.clearDeletedLibraryOnly { notice.value = it } },
-            )
+            var gone by remember { mutableStateOf<String?>(null) }
+            ActionRow(
+                "Remove songs gone from Telegram", Icons.Rounded.CleaningServices,
+                "Asks your account about songs the bot cannot reach, and takes out of the app the ones whose post is gone. Songs still in Telegram stay",
+                "Check", busy = gone?.startsWith("Checking songs") == true, result = gone,
+            ) { backend.clearDeletedLibraryOnly { gone = it } }
                 RowDivider()
-            SettingsRow(
-                "Forget deleted songs", icon = Icons.Rounded.DeleteSweep,
-                subtitle = "The app remembers songs you deleted, so scans and your other devices keep them out. Forget them to let a scan bring them back. Nothing is deleted",
-                onClick = { backend.clearDeletionRecord(); notice.value = "Deleted songs forgotten. Run Scan library to bring back any still in Telegram" },
-            )
+            var forgot by remember { mutableStateOf<String?>(null) }
+            ActionRow(
+                "Forget deleted songs", Icons.Rounded.DeleteSweep,
+                "The app remembers songs you deleted, so scans and your other devices keep them out. Forget them to let a scan bring them back. Nothing is deleted",
+                "Forget", busy = false, result = forgot,
+            ) { backend.clearDeletionRecord(); forgot = "Deleted songs forgotten. Run Scan library to bring back any still in Telegram" }
             }
             SettingsSection("Settings") {
             SettingsGroup("Speeds", "How fast the app asks Telegram for things", Icons.Rounded.Speed) {
