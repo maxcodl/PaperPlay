@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -114,7 +115,8 @@ fun SettingsSection(title: String?, modifier: Modifier = Modifier, content: @Com
         } else {
             Modifier.fillMaxWidth().partSurface(LookGroup.Cards, MaterialTheme.colorScheme.surfaceContainerLow, shape).clip(shape)
         }
-        Column(boxMod) {
+        // Room under the last row of every card, so a bar or a line of text at the bottom does not touch its edge (22 Dec).
+        Column(boxMod.padding(bottom = CARD_BOTTOM_ROOM)) {
             androidx.compose.runtime.CompositionLocalProvider(io.max.paperplay.ui.components.LocalInsideModernSurface provides tokens.enabled) {
                 content()
             }
@@ -144,7 +146,7 @@ fun SettingsCardItem(first: Boolean, last: Boolean, modifier: Modifier = Modifie
             // Plain glass for joined pieces: an edge line on each piece would draw a seam between rows.
             Modifier.fillMaxWidth().partSurface(LookGroup.Cards, MaterialTheme.colorScheme.surfaceContainerLow, shape, plain = !(first && last)).clip(shape)
         }
-        Column(boxMod) {
+        Column(if (last) boxMod.padding(bottom = CARD_BOTTOM_ROOM) else boxMod) {
             androidx.compose.runtime.CompositionLocalProvider(io.max.paperplay.ui.components.LocalInsideModernSurface provides tokens.enabled) {
                 if (!first) RowDivider()
                 content()
@@ -152,6 +154,8 @@ fun SettingsCardItem(first: Boolean, last: Boolean, modifier: Modifier = Modifie
         }
     }
 }
+
+private val CARD_BOTTOM_ROOM = 8.dp
 
 /** A thin line between two rows of a [SettingsSection], starting after the icon (tonal spacing in Modern). */
 @Composable
@@ -251,7 +255,10 @@ fun SettingsRow(
 
 @Composable
 fun NavRow(title: String, subtitle: String? = null, icon: ImageVector? = null, onClick: () -> Unit) =
-    SettingsRow(title, icon = icon, subtitle = subtitle, onClick = onClick) { AppIcon(Icons.Rounded.ChevronRight, null) }
+    SettingsRow(title, icon = icon, subtitle = subtitle, onClick = onClick) { AppIcon(Icons.Rounded.ChevronRight, null, Modifier.offset(x = ARROW_INSET)) }
+
+/** The empty room at the right of the arrow icons' drawing: moved over by it, the arrows end where a switch ends (22 Dec). */
+private val ARROW_INSET = 8.dp
 
 /** A row whose value is picked from a drop-down menu: the current choice and an arrow on the right, the options in a menu. [extra] sits before the value (a button, for example). */
 @Composable
@@ -265,7 +272,7 @@ fun <T> DropdownRow(
         Box {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label(selected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                AppIcon(Icons.Rounded.ExpandMore, null)
+                AppIcon(Icons.Rounded.ExpandMore, null, Modifier.offset(x = 5.dp))
             }
             androidx.compose.material3.DropdownMenu(open, { open = false }) {
                 options.forEach { o ->

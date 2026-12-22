@@ -117,21 +117,26 @@ fun SettingsHost(
     onRestore: () -> Unit, onExit: () -> Unit, bottomPadding: Dp, modifier: Modifier = Modifier, deep: Boolean = false,
 ) {
     val reduceMotion = io.max.paperplay.ui.theme.LocalReduceMotion.current
+    // The scroll of each open page ("depth:page"), so going back from a sub-page shows the page where it was left (22 Dec). A page
+    // that is closed forgets it: opened again, it starts at the top.
+    val scrolls = remember { HashMap<String, androidx.compose.foundation.ScrollState>() }
+    androidx.compose.runtime.LaunchedEffect(stack.size) { scrolls.keys.removeAll { (it.substringBefore(':').toIntOrNull() ?: 0) > stack.size } }
     // A page opened from the list slides in; going back slides out. The page leaving keeps drawing itself.
     androidx.compose.animation.AnimatedContent(
         targetState = stack.lastOrNull() to stack.size,
         modifier = modifier,
         transitionSpec = { pageTransition(navMove(initialState.second, targetState.second), reduceMotion) },
         label = "settings",
-    ) { (page, _) ->
-        SettingsScreen(page, stack, prefs, conn, songCount, backend, onRestore, onExit, bottomPadding, deep)
+    ) { (page, depth) ->
+        val scroll = remember(page, depth) { scrolls.getOrPut("$depth:$page") { androidx.compose.foundation.ScrollState(0) } }
+        SettingsScreen(page, stack, prefs, conn, songCount, backend, onRestore, onExit, bottomPadding, deep, scroll)
     }
 }
 
 @Composable
 private fun SettingsScreen(
     page: String?, stack: MutableList<String>, prefs: UiPrefs, conn: ConnectionUi, songCount: Int, backend: CoreBackend,
-    onRestore: () -> Unit, onExit: () -> Unit, bottomPadding: Dp, deep: Boolean,
+    onRestore: () -> Unit, onExit: () -> Unit, bottomPadding: Dp, deep: Boolean, scroll: androidx.compose.foundation.ScrollState,
 ) {
     val goBack: () -> Unit = { if (stack.isEmpty() || (deep && stack.size <= 1)) onExit() else stack.removeAt(stack.lastIndex) }
     if (page == "stats" && isPhone) {
@@ -163,7 +168,7 @@ private fun SettingsScreen(
             Modifier.fillMaxSize()
                 // A scrolling page keeps the room for the bottom bar as padding at its end. A lazy list pads its own content instead
                 // (LocalPageBottomPadding), so it scrolls under the bar and is not cut off at a hard edge above it.
-                .then(if (isLazy) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(bottom = bottomPadding))
+                .then(if (isLazy) Modifier else Modifier.verticalScroll(scroll).padding(bottom = bottomPadding))
         ) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPageBottomPadding provides bottomPadding) {
                 if (page == null) SettingsList(prefs, stack) else SettingsPage(page, stack, prefs, conn, songCount, backend, onRestore)

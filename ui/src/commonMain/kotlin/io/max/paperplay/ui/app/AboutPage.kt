@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
@@ -76,22 +77,34 @@ internal fun AboutPage(backend: CoreBackend, onOpenChangelog: () -> Unit = {}, o
     val uri = LocalUriHandler.current
     val devUnlocked by backend.devOptionsUnlocked.collectAsState()
     UpdateHeader(updates, devUnlocked = devUnlocked, onUnlockDevOptions = backend::unlockDevOptions)
-    SectionLabel("Updates")
-    var beta by remember { mutableStateOf(updates.prefs.beta) }
-    DropdownRow(
-        "Update channel", beta, listOf(false, true), { if (it) "Beta pre-releases" else "Stable" },
-        onSelect = { updates.prefs.beta = it; beta = it },
-        icon = Icons.Rounded.NewReleases,
-        subtitle = if (beta) "Pre-releases arrive sooner and may have rough edges" else "Only finished releases",
-    )
-    InstallMethod(updates)
-    var auto by remember { mutableStateOf(updates.prefs.auto) }
-    SwitchRow("Check automatically", auto, { updates.prefs.auto = it; auto = it }, subtitle = "At most once an hour, when the app starts")
-    SectionLabel("Project")
-    NavRow("Change log", "What changed in every release", Icons.Rounded.History, onClick = onOpenChangelog)
-    SettingsRow("Source code", icon = Icons.Rounded.Code, subtitle = "github.com/maxcodl/PaperPlay", onClick = { uri.openUri(REPO) })
-    SettingsRow("Releases", icon = Icons.Rounded.SystemUpdate, subtitle = "Downloads and assets on GitHub", onClick = { uri.openUri("$REPO/releases") })
-    if (devUnlocked && io.max.paperplay.ui.isPhone) NavRow("Developer", "Tests and experimental options", Icons.Rounded.Build, onClick = onOpenDeveloper)
+    // Cards like the other Settings pages (22 Dec): the rows sat on the background.
+    SettingsSection("Updates") {
+        var beta by remember { mutableStateOf(updates.prefs.beta) }
+        DropdownRow(
+            "Update channel", beta, listOf(false, true), { if (it) "Beta pre-releases" else "Stable" },
+            onSelect = { updates.prefs.beta = it; beta = it },
+            icon = Icons.Rounded.NewReleases,
+            subtitle = if (beta) "Pre-releases arrive sooner and may have rough edges" else "Only finished releases",
+        )
+        if (updates.shizuku != null) {
+            RowDivider()
+            InstallMethod(updates)
+        }
+        RowDivider()
+        var auto by remember { mutableStateOf(updates.prefs.auto) }
+        SwitchRow("Check automatically", auto, { updates.prefs.auto = it; auto = it }, Icons.Rounded.Autorenew, "At most once an hour, when the app starts")
+    }
+    SettingsSection("Project") {
+        NavRow("Change log", "What changed in every release", Icons.Rounded.History, onClick = onOpenChangelog)
+        RowDivider()
+        SettingsRow("Source code", icon = Icons.Rounded.Code, subtitle = "github.com/maxcodl/PaperPlay", onClick = { uri.openUri(REPO) })
+        RowDivider()
+        SettingsRow("Releases", icon = Icons.Rounded.SystemUpdate, subtitle = "Downloads and assets on GitHub", onClick = { uri.openUri("$REPO/releases") })
+        if (devUnlocked && io.max.paperplay.ui.isPhone) {
+            RowDivider()
+            NavRow("Developer", "Tests and experimental options", Icons.Rounded.Build, onClick = onOpenDeveloper)
+        }
+    }
     MadeBy()
 }
 
