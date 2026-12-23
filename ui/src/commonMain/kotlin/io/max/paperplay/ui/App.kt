@@ -30,6 +30,7 @@ import io.max.paperplay.ui.app.MainShell
 import io.max.paperplay.ui.app.SetupScreen
 import io.max.paperplay.ui.app.ThemeMode
 import io.max.paperplay.ui.app.UiPrefs
+import io.max.paperplay.ui.app.watchPointer
 import io.max.paperplay.ui.theme.PaperPlayTheme
 
 /** What a platform gives the app: restore access, a way to build the services, and whether a library exists yet. */
@@ -244,7 +245,7 @@ private fun Main(env: AppEnv, firstRun: Boolean, reuse: Boolean, onTourDone: () 
                 }
             } else {
                 // "Just play my files" opens the app on the music folders, with no bot.
-                if (hasCredentials || filesOnly) MainShell(backend, prefs, restore, env.open)
+                if (hasCredentials || filesOnly) androidx.compose.foundation.layout.Box(if (prefs.christmasOn) Modifier.watchPointer() else Modifier) { MainShell(backend, prefs, restore, env.open) }
                 else {
                     io.max.paperplay.ui.app.WindowTint(MaterialTheme.colorScheme.background)
                     SetupScreen(backend, onSaved = {}, onRestore = restore)

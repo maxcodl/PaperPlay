@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
@@ -54,6 +56,10 @@ private const val FLAKE_SPEED_DP = 65f
 private const val SETTLE_EVERY_S = 0.1f
 /** Steepest slope the snow holds, as rise per column: about 27 degrees, so drifts stay soft. */
 private const val REPOSE = 0.5f
+/** A deep drift holds steeper sides, so a ploughed track stays open for a while. */
+private const val DRIFT_REPOSE = 1.4f
+/** Seconds a drift takes to rise to its full height from nothing. */
+private const val RISE_S = 60f
 /** How fast the surface settles smooth, per second. */
 private const val SETTLE = 1.5f
 /** Downward pull on falling snow, dp per second squared. */
@@ -103,7 +109,13 @@ internal class LandingFlake(val x: Float, var y: Float, val speed: Float, val si
  * The snow on one top edge [width] px wide with [radius] px corners. [advance] moves it on; it holds no clock, so tests
  * step it by hand. Same [seed], same snow.
  */
-internal class SnowLedge(val width: Float, val radius: Float, val density: Float, seed: Int) {
+internal class SnowLedge(
+    val width: Float, val radius: Float, val density: Float, seed: Int,
+    /** How deep the snow rises by itself, dp; 0: only from flakes, thin. */
+    private val driftDp: Float = 0f,
+    /** Lower snow around the snowman, this far from the right end, dp. */
+    private val manFromEndDp: Float = 0f,
+) {
     val step = COLUMN_DP * density
     val columns = (width / step).toInt().coerceAtLeast(2) + 1
     val depth = FloatArray(columns)
@@ -113,7 +125,7 @@ internal class SnowLedge(val width: Float, val radius: Float, val density: Float
     val flakes = ArrayList<LandingFlake>()
     /** How far above the edge flakes appear, dp. 0 when something above catches them: then none come and the snow lies still. */
     var fallDp = FLAKE_FROM_DP
-    val resting get() = fallDp <= 0f && !growing && flakes.isEmpty() && falling.isEmpty()
+    val resting get() = driftDp <= 0f && fallDp <= 0f && !growing && flakes.isEmpty() && falling.isEmpty()
     /** Shaken off under another bar, where no flake lands: the snow comes back by itself up to [grownAt]. */
     private var growing = false
     private var grownAt = 0f
@@ -131,7 +143,7 @@ internal class SnowLedge(val width: Float, val radius: Float, val density: Float
      * panel whose width animates keeps its snow instead of starting over; ends that became steeper shed it as usual.
      * Falling pieces are dropped.
      */
-    fun resized(width: Float, radius: Float, seed: Int): SnowLedge = SnowLedge(width, radius, density, seed).also { n ->
+    fun resized(width: Float, radius: Float, seed: Int): SnowLedge = SnowLedge(width, radius, density, seed, driftDp, manFromEndDp).also { n ->
         for (i in 0 until n.columns) {
             val at = i.toFloat() / (n.columns - 1) * (columns - 1)
             val lo = at.toInt().coerceAtMost(columns - 1)
@@ -140,20 +152,74 @@ internal class SnowLedge(val width: Float, val radius: Float, val density: Float
         }
     }
 
-    /** The deepest the snow gets before a piece of it breaks off: 7 to 10 dp, new each time. */
-    private fun nextBreak() = (7f + 3f * random.nextFloat()) * density
+    /** The deepest the snow gets before a piece of it breaks off: 7 to 10 dp, new each time; a drift holds 3 to 7 dp above its own height. */
+    private fun nextBreak() = (if (driftDp > 0f) driftDp + 3f + 4f * random.nextFloat() else 7f + 3f * random.nextFloat()) * density
+
+    /** The height the drift rises to at column [i], px: uneven, lower around the snowman. */
+    fun goal(i: Int): Float {
+        val at = i * step / density
+        val uneven = 0.84f + 0.1f * sin(at / 31f) + 0.06f * sin(at / 13f + 1f)
+        val man = ((abs(x(i) - (width - manFromEndDp * density)) / density - 14f) / 22f).coerceIn(0f, 1f)
+        return driftDp * density * uneven * (if (manFromEndDp > 0f) 0.3f + 0.7f * man else 1f) * holds[i]
+    }
+
+    fun startDrift(share: Float) { for (i in 0 until columns) depth[i] = goal(i) * share; bandOld = true }
+
+    private fun rise(dt: Float) {
+        for (i in 0 until columns) { val g = goal(i); if (depth[i] < g) depth[i] = minOf(g, depth[i] + g * dt / RISE_S) }
+    }
+
+    /** The pointer moved [from] one place [to] another, in px of a strip whose bottom, at [edge], is the bar's top: it pushes the snow there off. */
+    fun plough(from: Offset, to: Offset, edge: Float) {
+        val half = 13f * density
+        val a = ((minOf(from.x, to.x) - half) / step).toInt().coerceIn(0, columns - 1)
+        val b = ((maxOf(from.x, to.x) + half) / step).toInt().coerceIn(0, columns - 1)
+        var taken = 0f
+        val before = if (driftDp <= 0f && fallDp <= 0f && !growing) depth.sum() else -1f
+        for (i in a..b) {
+            if (edge - to.y > depth[i] + 5f * density) continue // the pointer is above the snow
+            val past = maxOf(minOf(from.x, to.x) - x(i), x(i) - maxOf(from.x, to.x), 0f) / half
+            val left = (if (driftDp > 0f) 2f else 0.4f) * density + depth[i] * past * past
+            if (depth[i] > left) { taken += (depth[i] - left) * step; depth[i] = left }
+        }
+        if (taken <= 0f) return
+        // Where no flake lands it grows back by itself, as after a shake.
+        if (before >= 0f) { grownAt = before; growing = true }
+        bandOld = true
+        loose += taken
+        val lump = 30f * density * density
+        val way = if (to.x < from.x) -1f else 1f
+        while (loose >= lump) {
+            loose -= lump
+            if (falling.size >= 40) continue
+            val r = (1.2f + 2.2f * random.nextFloat()) * density
+            falling += FallingSnow(to.x + (random.nextFloat() - 0.3f) * way * half, to.y - edge, way * random.nextFloat() * 90f * density,
+                -(40f + 110f * random.nextFloat()) * density, r, powder = random.nextInt(3) == 0, spin = random.nextFloat() * 2f * PI.toFloat())
+        }
+    }
+    private var loose = 0f
+    private var lastAt: Offset? = null
+
+    /** Lets the pointer, [at] from this edge's left top corner, push the snow off; true while it is at the snow. */
+    fun follow(at: Offset?): Boolean {
+        val here = at?.takeIf { it.x in -13f * density..width + 13f * density && it.y in -20f * density..6f * density }
+        if (here != null) plough(lastAt ?: here, here, 0f)
+        lastAt = here
+        return here != null
+    }
 
     fun advance(dt: Float) {
         fallFlakes(dt)
         fall(dt)
         sinceSettled += dt
-        if (sinceSettled < SETTLE_EVERY_S - 0.001f || (fallDp <= 0f && !growing)) return
+        if (sinceSettled < SETTLE_EVERY_S - 0.001f || (driftDp <= 0f && fallDp <= 0f && !growing)) return
         if (growing && (fallDp > 0f || depth.sum() >= grownAt)) growing = false
         restSnow(sinceSettled)
         sinceSettled = 0f
     }
 
     private fun restSnow(dt: Float) {
+        if (driftDp > 0f) rise(dt)
         settle(dt)
         slide()
         shed()
@@ -236,7 +302,7 @@ internal class SnowLedge(val width: Float, val radius: Float, val density: Float
 
     /** Snow steeper than it can hold slides half the excess to the lower neighbour; the sweep turns each time. */
     private fun slide() {
-        val most = REPOSE * step
+        val most = (if (driftDp > 0f) DRIFT_REPOSE else REPOSE) * step
         leftFirst = !leftFirst
         val range = if (leftFirst) 1 until columns else (columns - 2) downTo 0
         val dir = if (leftFirst) -1 else 1
@@ -361,13 +427,16 @@ internal fun Modifier.snowCap(on: Boolean, shape: Shape, seed: Int, fallDp: Floa
     val sprites = rememberSnowSprites()
     var ledge by remember(shape, density, seed) { mutableStateOf<SnowLedge?>(null) }
     var frame by remember { mutableIntStateOf(0) }
+    val place = remember { floatArrayOf(0f, 0f) }
     val shown = ledge
     shown?.fallDp = fallDp
     LaunchedEffect(shown, running) {
         if (shown == null || !running) return@LaunchedEffect
         var last = kotlin.time.TimeSource.Monotonic.markNow()
+        var touched = false
         while (currentCoroutineContext().isActive) {
-            if (shown.falling.isEmpty() && shown.flakes.isEmpty()) delay(100) else snowFrame()
+            if (!touched && shown.falling.isEmpty() && shown.flakes.isEmpty()) delay(100) else snowFrame()
+            touched = shown.follow(snowPointer?.let { Offset(it.x - place[0], it.y - place[1]) })
             if (shown.resting) { last = kotlin.time.TimeSource.Monotonic.markNow(); continue }
             val now = kotlin.time.TimeSource.Monotonic.markNow()
             shown.advance(((now - last).inWholeMilliseconds / 1000f).coerceAtMost(0.1f))
@@ -379,7 +448,7 @@ internal fun Modifier.snowCap(on: Boolean, shape: Shape, seed: Int, fallDp: Floa
         snapshotFlow { snowShakes.intValue }.drop(1).collect { shown?.shakeOff(seen = running); frame++ }
     }
     // Two layers of its own: a step draws the snow again, not the bar under it and not what the bar lies on.
-    return graphicsLayer().onSizeChanged { size ->
+    return graphicsLayer().onGloballyPositioned { val at = it.positionInRoot(); place[0] = at.x; place[1] = at.y }.onSizeChanged { size ->
         if (size.width == 0) return@onSizeChanged
         val radius = when (val o = shape.createOutline(size.toSize(), layoutDirection, density)) {
             is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x

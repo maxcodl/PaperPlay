@@ -151,6 +151,11 @@ class UiPrefs(private val read: (String) -> String?, private val write: (String,
         private set
     val christmasOn: Boolean get() = CHRISTMAS_SEASON && (christmas ?: (monthOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) == 12))
     fun putChristmas(on: Boolean) { christmas = on; write("christmas", "$on") }
+    /** Deep snow and the snowman on the player bar, part of the Christmas theme. */
+    var snowDrift by mutableStateOf(read("snowman") != "false")
+        private set
+    val snowDriftOn: Boolean get() = christmasOn && snowDrift
+    fun putSnowDrift(on: Boolean) { snowDrift = on; write("snowman", "$on") }
     /** The accent picked by hand (accent "custom"), as ARGB. */
     var customAccent by mutableStateOf(read("theme_accent_custom")?.toIntOrNull() ?: 0xFF7C5CFF.toInt())
         private set

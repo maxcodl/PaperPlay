@@ -339,9 +339,11 @@ fun PlayerBar(
     val carded = prefs != null && (prefs.look(LookGroup.Player) == Look.Glass || prefs.playerCard)
     val barShape = RoundedCornerShape(((prefs?.playerRadius ?: 40f) / 100f * 28f).dp)
     fun shown(id: String) = prefs?.playerButton(id) ?: true
+    val edgeShape = if (carded) barShape else androidx.compose.ui.graphics.RectangleShape
+    Box(modifier.fillMaxWidth().height(84.dp).padding(horizontal = if (carded) 8.dp else 0.dp, vertical = if (carded) 4.dp else 0.dp)) {
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(84.dp).padding(horizontal = if (carded) 8.dp else 0.dp, vertical = if (carded) 4.dp else 0.dp)
-            .snowCap(prefs?.christmasOn == true, if (carded) barShape else androidx.compose.ui.graphics.RectangleShape, seed = 3)
+        Modifier.fillMaxSize()
+            .snowCap(prefs?.christmasOn == true && !prefs.snowDriftOn, edgeShape, seed = 3)
             .then(if (carded) Modifier.partSurface(LookGroup.Player, scheme.surfaceContainerLow, barShape) else Modifier)
             .padding(horizontal = 16.dp),
     ) {
@@ -484,6 +486,8 @@ fun PlayerBar(
         }
         }
     }
+    }
+    SnowDrift(edgeShape, seed = 3)
     }
 }
 

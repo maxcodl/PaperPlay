@@ -321,11 +321,11 @@ fun MiniPlayer(
     androidx.compose.runtime.DisposableEffect(coverBounds) {
         onDispose { coverBounds?.clearMini() }
     }
+    Box(modifier.fillMaxWidth().pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)) {
     Box(
-        modifier.fillMaxWidth()
-            .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)
+        Modifier.fillMaxWidth()
             // Before the clip: the snow lies above the bar's edge.
-            .snowCap(LocalUiPrefs.current?.christmasOn == true, RoundedCornerShape(12.dp), seed = 1)
+            .snowCap(LocalUiPrefs.current?.let { it.christmasOn && !it.snowDriftOn } == true, RoundedCornerShape(12.dp), seed = 1)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .semantics {
@@ -369,6 +369,8 @@ fun MiniPlayer(
             }
             Spacer(Modifier.height(6.dp))
         }
+    }
+    SnowDrift(RoundedCornerShape(12.dp), seed = 1)
     }
 }
 
@@ -439,9 +441,13 @@ private fun ModernMiniPlayer(
             .fillMaxWidth()
             .height(pillHeight)
             .graphicsLayer { translationX = swipeOffset.value }
-            .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale)
+            .pressScale(press, io.max.paperplay.ui.theme.Motion.Micro.CardPressScale),
+    ) {
+    Box(
+        Modifier
+            .fillMaxSize()
             // Before the surface, which clips: the snow lies above the bar's edge.
-            .snowCap(navPrefs?.christmasOn == true, pillShape, seed = 1)
+            .snowCap(navPrefs?.let { it.christmasOn && !it.snowDriftOn } == true, pillShape, seed = 1)
             .modernSurface(ModernSurfaceTier.Chrome, pillShape, LookGroup.MiniPlayer, gradientBrush = pillGradient, blurOverride = (navPrefs?.glassBlur ?: tokens.dock.blurDp.value).dp)
             .semantics {
                 contentDescription = "${song.title} by ${song.artist}, $stateDesc. Tap to open player, swipe left or right to change track, swipe up to expand$dismissHint."
@@ -620,6 +626,8 @@ private fun ModernMiniPlayer(
             )
         }
         }
+    }
+    SnowDrift(pillShape, seed = 1)
     }
 }
 
