@@ -79,8 +79,21 @@ class LibraryRepository(val repo: LibraryRepo, private val clock: () -> Long) {
     fun <T> batch(soft: Boolean = true, block: () -> T): T =
         write(soft) { repo.db.transactionWithResult { repo.lockForWrite(); block() } }
 
+    // Weak, so a row nobody shows any more is freed. Without it every refresh made a new copy of the whole library, lyrics included, while
+    // the queue and the open screens still held the old ones: five copies at once on the PC.
+    private val rows = HashMap<String, java.lang.ref.WeakReference<Song>>()
+
+    /** The row already in memory when nothing in it changed, else [s], which is then the one to share. */
+    private fun shared(s: Song): Song = synchronized(rows) {
+        rows[s.unique_id]?.get()?.takeIf { it == s } ?: s.also { rows[s.unique_id] = java.lang.ref.WeakReference(it) }
+    }
+
     private val allShared: Flow<List<Song>> by lazy {
-        watch { songs.allSongs().executeAsList() }
+        watch {
+            val all = songs.allSongs().executeAsList().map(::shared)
+            synchronized(rows) { rows.values.removeAll { it.get() == null } }
+            all
+        }
             .shareIn(bgScope, SharingStarted.WhileSubscribed(10_000, 0), replay = 1)
     }
 
@@ -114,6 +127,7 @@ class LibraryRepository(val repo: LibraryRepo, private val clock: () -> Long) {
                 if (want.size > 1) names.toSet() == want.toSet()
                 else s.artist == name || names.any { it == name.lowercase() } || io.max.paperplay.core.metadata.cleanArtistName(s.artist).equals(name, ignoreCase = true)
             }
+            .map(::shared)
             .sortedWith(compareBy({ it.album }, { it.title }))
     }
     fun playlistSongs(id: Long): Flow<List<Song>> = watch { lists.playlistSongs(id).executeAsList() }
@@ -157,7 +171,7 @@ class LibraryRepository(val repo: LibraryRepo, private val clock: () -> Long) {
         songs.setAudioDetails(h.sampleRate?.toLong(), h.bitDepth?.toLong(), h.codec ?: songs.songByUniqueId(uniqueId).executeAsOneOrNull()?.codec, uniqueId)
     }
 
-    fun songByUniqueId(uniqueId: String): Song? = songs.songByUniqueId(uniqueId).executeAsOneOrNull()
+    fun songByUniqueId(uniqueId: String): Song? = songs.songByUniqueId(uniqueId).executeAsOneOrNull()?.let(::shared)
     /** Many songs in one query (the ids that match; the others are simply missing). */
     fun songsByUniqueIds(ids: Collection<String>): List<Song> = if (ids.isEmpty()) emptyList() else songs.songsByUniqueIds(ids).executeAsList()
     fun replaceSong(s: Song) = write { repo.db.enrichQueries.replaceSong(s) }

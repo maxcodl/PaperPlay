@@ -541,7 +541,12 @@ fun main(args: Array<String>) {
         androidx.compose.runtime.LaunchedEffect(mainVisible, mainState.isMinimized) {
             if (!mainVisible || mainState.isMinimized) {
                 kotlinx.coroutines.delay(15_000)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { host.trimMemory() }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    // Here and not only in the shell: its own clean-up ends with the window and waits for frames while minimized.
+                    io.max.paperplay.ui.app.SharedCovers.loader.clear()
+                    host.trimMemory()
+                    keepHeapSmall(Runtime.getRuntime()::totalMemory, System::gc)
+                }
             }
         }
         val trayOk = trayAvailable

@@ -1231,3 +1231,8 @@ Built (checkpoints B to D, 1 Dec; not tried on devices yet):
 - [~] Installation method "Choose an app": Install opens the list of installer apps on the phone.
 - [~] Daily mixes are named after an artist only when that artist has 3 songs and a quarter of the mix; the subtitle says "and more" when its artists are under half of it.
 - [ ] CI-only timeout of `smartShuffleInterplayWithRegularShuffleRepeatModesAndQueueEnd`: 40 runs under full CPU load all pass locally; a gap between showing the index and giving the engine the queue was tried and ruled out.
+- [~] Modern player says where the song plays: a chip between the two times ("Playing on DELL · Headphones", or this phone's output) that opens the device sheet; the Modern mini player says "On DELL" before the artist (`PlayPlace`, `PlayPlaceTest`).
+- [~] The "Play on" sheet no longer names the song on this phone's card while another device plays it.
+- [~] Checking whether the library changed for sync reads it song by song instead of building it all as text (362 to 41 MB of garbage per check on the PC); the hidden PC window gives heap back after each burst, not once (`SyncMemoryTest`, `HiddenHeapTest`).
+- [~] Library refreshes, the restored queue and artist pages share unchanged song rows instead of each keeping a full copy with lyrics (`SharedRowsTest`).
+- [~] PC: hiding or minimizing the window empties the cover cache, Skia's caches and freed native blocks (`MemoryTrimTest`); mpv keeps 2 MB of played audio instead of 50. Tray while playing: 484 MB private and 284 MB of RAM, was 850 and 695.

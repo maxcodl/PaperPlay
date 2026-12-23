@@ -106,6 +106,8 @@ internal class MpvPlayerEngine(
             "gapless-audio" to "yes", "audio-pitch-correction" to "yes", "replaygain" to "no", "volume-max" to "100",
             "audio-client-name" to "PaperPlay", "ytdl" to "no", "terminal" to "no", "input-default-bindings" to "no", "load-scripts" to "no",
             "cache-secs" to "30", "network-timeout" to "30",
+            // Played audio is kept for seeking back, 50 MB by default: most of a FLAC. Seeking asks the local stream again instead.
+            "demuxer-max-back-bytes" to "2MiB",
         )
         (base + options).forEach { (k, v) -> val rc = lib.mpv_set_option_string(c, k, v); if (rc < 0) PlayLog.log("mpv", "option $k=$v: ${lib.mpv_error_string(rc)}") }
         LinuxLocale.ensureNumericLocaleC { got ->
