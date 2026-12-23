@@ -81,7 +81,9 @@ jobs:
         shell: cmd
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gradlew.bat :desktopApp:runWithNativeAgent --args=--selftest --no-daemon
+        run: |
+          call gradlew.bat :desktopApp:runWithNativeAgent --args=--selftest --no-daemon || exit /b 1
+          call gradlew.bat :desktopApp:runWithNativeAgent --args=--trial-window=45 --no-daemon || exit /b 1
 
       - name: Build the native image
         shell: cmd
@@ -98,7 +100,26 @@ jobs:
           $p = Start-Process $exe.FullName "--selftest" -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt
           if (-not $p.WaitForExit(120000)) { $p.Kill(); Get-Content out.txt, err.txt; throw "self-test hung" }
           Get-Content out.txt, err.txt
-          if (-not (Select-String -Path out.txt -Pattern "SELFTEST OK" -Quiet)) { throw "self-test failed" }
+          if (-not (Select-String -Path out.txt -Pattern "SELFTEST OK.*engine=mpv" -Quiet)) { throw "self-test failed, or mpv did not load" }
+
+      - name: Open the window of the native app
+        if: always()
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem desktopApp\build\compose\binaries\main -Recurse -Filter PaperPlay.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--trial-window=45" -PassThru -NoNewWindow -RedirectStandardOutput wout.txt -RedirectStandardError werr.txt
+          Start-Sleep 35
+          if (-not $p.HasExited) {
+            $p.Refresh(); "private {0:N0} MB, in RAM {1:N0} MB" -f ($p.PrivateMemorySize64 / 1MB), ($p.WorkingSet64 / 1MB)
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\window.png")
+          }
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); Get-Content wout.txt, werr.txt; throw "the app hung" }
+          Get-Content wout.txt, werr.txt | Select-Object -First 200
+          Get-ChildItem $env:APPDATA\PaperPlay -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 60 }
+          if (-not (Select-String -Path wout.txt -Pattern "TRIAL WINDOW: shown=\[\d" -Quiet)) { throw "no window was shown" }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -108,3 +129,4 @@ jobs:
           path: |
             desktopApp/build/compose/binaries/main/graalvm-app/
             desktopApp/graalvm/
+            window.png

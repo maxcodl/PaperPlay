@@ -135,7 +135,7 @@ internal object MpvLoader {
         }
         PlayLog.log("mpv", "loaded libmpv from $sourceLabel (client API ${formatMpvApiVersion(ver)})")
         loaded
-    }.onFailure { PlayLog.log("mpv", "could not load $sourceLabel: $it") }.getOrNull()
+    }.onFailure { PlayLog.log("mpv", "could not load $sourceLabel: $it"); it.printStackTrace() /* trial */ }.getOrNull()
 
     private fun find(): File? {
         val resources = System.getProperty("compose.application.resources.dir")?.let { File(it) }

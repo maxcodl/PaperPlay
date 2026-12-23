@@ -269,6 +269,17 @@ private fun shutdownServices() {
 
 fun main(args: Array<String>) {
     dev.nucleusframework.graalvm.GraalVmInitializer.initialize() // before any AWT or Compose code
+    // Trial only: --trial-window=40 opens the app as usual and ends it after 40 seconds, so the build machine can record and check it.
+    args.firstOrNull { it.startsWith("--trial-window=") }?.substringAfter("=")?.toLongOrNull()?.let { seconds ->
+        kotlin.concurrent.thread(isDaemon = true, name = "trial-window") {
+            Thread.sleep(seconds * 1000)
+            val shown = java.awt.Window.getWindows().filter { it.isShowing }.map { "${it.width}x${it.height}" }
+            println("TRIAL WINDOW: shown=$shown mpv=${io.max.paperplay.player.PcEngine.active}")
+            println("TRIAL " + jvmMemoryLine())
+            System.out.flush()
+            Runtime.getRuntime().exit(if (shown.isEmpty()) 1 else 0)
+        }
+    }
     if (System.getProperty("paperplay.selftest") == "true" || "--selftest" in args) {
         kotlin.system.exitProcess(DesktopSelfTest.execute().exitCode)
     }

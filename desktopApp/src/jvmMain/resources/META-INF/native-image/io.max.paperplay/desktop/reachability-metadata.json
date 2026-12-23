@@ -1,0 +1,452 @@
+{
+ "reflection": [
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.core.telegram.TdJson"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.core.telegram.TdJson",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.BorderlessFullscreen$MonitorInfo",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.BorderlessFullscreen$Rect",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.BorderlessFullscreen$User32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.BorderlessFullscreen$User32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.MemoryTrim$Kernel32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.MemoryTrim$Kernel32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$BitmapInfo",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.TaskbarButtons$Gdi32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$Gdi32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$Guid",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$IconInfo",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.TaskbarButtons$Ole32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$Ole32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$Thumb",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.TaskbarButtons$User32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$User32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.TaskbarButtons$WndProc"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$WndProc",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.TaskbarButtons$proc$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsFrame$EnumProc"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsFrame$EnumProc",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsFrame$User32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsFrame$User32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsFrame$WndProc"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsFrame$WndProc",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsFrame$childProc$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsFrame$enumProc$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsFrame$proc$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsMedia$Advapi32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsMedia$Advapi32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsMedia$Msg",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsMedia$Ole32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsMedia$Ole32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsMedia$Shell32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsMedia$Shell32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsMedia$User32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsMedia$User32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsSmtc$Combase"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$Combase",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsSmtc$InvokeFn"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$InvokeFn",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsSmtc$QueryInterfaceFn"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$QueryInterfaceFn",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsSmtc$RefFn"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$RefFn",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsSmtc$ShcoreApi"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$ShcoreApi",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsSmtc$StreamApi"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$StreamApi",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$addRefFn$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$invoke$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$qi$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsSmtc$releaseFn$1",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "jniAccessible": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.desktop.host.windows.WindowsTitleBar$Dwm"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.desktop.host.windows.WindowsTitleBar$Dwm",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.platform.linux.LinuxLocale$LibC"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.platform.linux.LinuxLocale$LibC",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.player.EngineCLib"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.player.EngineCLib",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.player.MpvLib"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.player.MpvLib",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.player.SystemVolume$Win$Ole32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.player.SystemVolume$Win$Ole32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "io.max.paperplay.player.WindowsOutputDevice$Companion$Ole32"
+    ]
+   }
+  },
+  {
+   "type": "io.max.paperplay.player.WindowsOutputDevice$Companion$Ole32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  }
+ ]
+}

@@ -27,6 +27,10 @@ internal object DesktopSelfTest {
             check(platform.settings.get("selftest_probe") == "1") { "settings round-trip failed" }
             platform.secrets.put("selftest_secret", "ok")
             check(platform.secrets.get("selftest_secret") == "ok") { "secrets round-trip failed" }
+            // Trial: the real secret store (Windows encryption) in the temporary folder.
+            val sealed = io.max.paperplay.core.backup.desktopSecretStore(File(dir, "sealed"))
+            sealed.put("k", byteArrayOf(1, 2, 3))
+            check(sealed.get("k")?.toList() == listOf<Byte>(1, 2, 3)) { "Windows-encrypted secrets round-trip failed" }
             val dbPath = File(dir, "selftest.sqlite").absolutePath
             platform.openDriver(dbPath).close()
 

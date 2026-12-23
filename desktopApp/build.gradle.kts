@@ -159,6 +159,7 @@ nucleus.application {
         imageName = "PaperPlay"
         optimization = dev.nucleusframework.desktop.application.dsl.NativeImageOptimization.SIZE
         maxHeapSize = "448m"
+        allCharsets = true // JNA asks for the Windows code page (Cp1252)
         nativeImageConfigBaseDir.set(project.layout.projectDirectory.dir("graalvm"))
     }
     nativeDistributions {
