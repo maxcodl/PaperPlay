@@ -120,6 +120,18 @@ class TdStreamSource(
     /** Looks the file up (getMessage, falling back to getRemoteFile when offline); a deleted post throws 404. */
     suspend fun resolve() {
         if (fileId != 0 && (completed || path.isNotEmpty())) return
+        val early = starting()
+        try { find() } catch (e: TdError) {
+            // Play pressed right after the start, on the song put back from last time: Telegram was still starting.
+            if (!early) throw e
+            withTimeoutOrNull(CONNECT_WAIT) { while (starting()) kotlinx.coroutines.delay(100) } ?: throw e
+            find()
+        }
+    }
+
+    private fun starting() = (listOfNotNull(chosen ?: td()) + others()).all { it.auth.value in STARTING }
+
+    private suspend fun find() {
         val primary = chosen ?: td()
         // A song added through an account has no file id a bot could use, but a bot that sits in the chat can read the post itself.
         val candidates = (listOfNotNull(primary) + others()).distinct()
@@ -351,6 +363,8 @@ class TdStreamSource(
         private const val WHOLE_FILE_BYTES = 30L * 1024 * 1024
         private const val BLOCK_BYTES = 256 * 1024
         private val STALL = 20.seconds
+        private val CONNECT_WAIT = 20.seconds
+        private val STARTING = setOf("", "authorizationStateWaitTdlibParameters")
         private const val HEAD_BYTES = 256 * 1024
         private const val UNKNOWN_DURATION_MULTIPLIER = 8L
         private const val READ_PRIORITY = 32

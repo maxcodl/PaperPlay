@@ -751,7 +751,11 @@ class PlaybackController(
     fun restoreSession() = command {
         if (meta.value.queue.isNotEmpty()) return@command
         val ids = repo.pref(SESSION_QUEUE)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
-        val songs = ids.mapNotNull { repo.songByUniqueId(it) }
+        val began = kotlin.time.TimeSource.Monotonic.markNow()
+        // In batches: one query a song took 10 s and more for a queue of 4,500 while the app was starting.
+        val found = repo.songsByUniqueIds(ids.toSet()).associateBy { it.unique_id }
+        val songs = ids.mapNotNull { found[it] }
+        io.max.paperplay.player.PlayLog.log("start", "last queue: ${songs.size} songs looked up in ${began.elapsedNow().inWholeMilliseconds} ms")
         if (songs.isEmpty()) return@command
         val idx = (repo.pref(SESSION_INDEX)?.toIntOrNull() ?: 0).coerceIn(songs.indices)
         val song = songs[idx]

@@ -2114,16 +2114,19 @@ class CoreBackend(val services: AppServices) : PlayerControls {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    /** Puts the last queue back, paused, once the connection is up (or after 20 seconds) and nothing has been played. */
+    /** Puts the last queue back, paused, when nothing has been played. It needs no connection: the player itself starts at the first Play. */
     val sessionRestore: Boolean get() = repo.pref("restore_session") != "false"
 
     fun setSessionRestore(on: Boolean) = repo.savePref("restore_session", "$on")
 
     init {
         scope.launch(Dispatchers.Default) {
-            if (!sessionRestore) return@launch
-            kotlinx.coroutines.withTimeoutOrNull(20_000) { services.ready.first { it } }
-            if (!playerStarted.value && sessionRestore) withPlayer { it.restoreSession() }
+            if (playerStarted.value || !sessionRestore) return@launch
+            val began = kotlin.time.TimeSource.Monotonic.markNow()
+            withPlayer {
+                io.max.paperplay.player.PlayLog.log("start", "player made in ${began.elapsedNow().inWholeMilliseconds} ms")
+                it.restoreSession()
+            }
         }
     }
 

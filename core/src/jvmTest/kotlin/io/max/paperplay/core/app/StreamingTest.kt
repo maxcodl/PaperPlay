@@ -328,6 +328,33 @@ class StreamingTest {
         assertEquals(setOf("u3"), resolver.activeIds())
     }
 
+    /** The last song is back before Telegram is; Play pressed then must wait for it, not fail. */
+    @Test
+    fun aSongAskedForWhileTelegramStartsIsFetchedOnceItIsReady() = runBlocking {
+        val ready = java.util.concurrent.atomic.AtomicBoolean(false)
+        val fake = FakeTdNative { _, req ->
+            when (req["@type"]!!.jsonPrimitive.content) {
+                "getMessage", "getRemoteFile" -> listOf(
+                    if (ready.get()) messageReply(req, 1, "/tmp/none", completed = false, size = 50_000_000L)
+                    else kotlinx.serialization.json.JsonObject(mapOf("@type" to kotlinx.serialization.json.JsonPrimitive("error"), "@extra" to req["@extra"]!!,
+                        "code" to kotlinx.serialization.json.JsonPrimitive(400), "message" to kotlinx.serialization.json.JsonPrimitive("Initialization parameters are needed"))),
+                )
+                "downloadFile" -> listOf(fileReply(req, 1, "/tmp/none", completed = false, active = true, downloaded = 0L))
+                else -> emptyList()
+            }
+        }
+        val client = TdClient(TdRuntime(fake, scope, Dispatchers.IO), config).also { it.start() }
+        val job = scope.launch { TrackResolver({ client }).prefetch(song(1L, size = 50_000_000L, durationSec = 200L)) }
+        fun asked() = fake.sent.any { it["@type"]!!.jsonPrimitive.content == "downloadFile" }
+        kotlinx.coroutines.delay(500)
+        assertEquals(false, asked())
+        ready.set(true)
+        fake.push(1, kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"@type":"updateAuthorizationState","authorization_state":{"@type":"authorizationStateReady"}}""") as kotlinx.serialization.json.JsonObject)
+        kotlinx.coroutines.withTimeout(5_000) { while (!asked()) kotlinx.coroutines.delay(20) }
+        job.cancel()
+    }
+
     @Test
     fun nextSongsWaitUntilThePlayingOneIsDownloaded() = runBlocking {
         val fake = FakeTdNative { _, req ->
