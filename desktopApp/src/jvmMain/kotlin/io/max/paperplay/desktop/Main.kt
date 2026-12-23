@@ -268,6 +268,7 @@ private fun shutdownServices() {
 }
 
 fun main(args: Array<String>) {
+    dev.nucleusframework.graalvm.GraalVmInitializer.initialize() // before any AWT or Compose code
     if (System.getProperty("paperplay.selftest") == "true" || "--selftest" in args) {
         kotlin.system.exitProcess(DesktopSelfTest.execute().exitCode)
     }

@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.nucleus)
 }
 
 // The app icons: with the cap while the Christmas season is on (paperplay.christmas in gradle.properties).
@@ -23,6 +24,7 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.coroutines.swing)
             implementation(libs.jna)
+            implementation(libs.nucleus.graalvm.runtime)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
@@ -143,73 +145,28 @@ afterEvaluate {
         val prop = javaClass.methods.firstOrNull { it.name.startsWith("getCompressionLevel") }?.invoke(this)
         @Suppress("UNCHECKED_CAST")
         (prop as? org.gradle.api.provider.Property<Any>)?.let { p ->
-            val level = Class.forName("org.jetbrains.compose.desktop.application.internal.RuntimeCompressionLevel")
+            val level = Class.forName("dev.nucleusframework.desktop.application.internal.RuntimeCompressionLevel")
             p.set(level.enumConstants.first { it.toString() == "ZIP" })
         }
     }
 }
 
-compose.desktop {
-    application {
-        mainClass = "io.max.paperplay.desktop.MainKt"
-        // CI: Gradle itself runs on a downloaded JDK 25 without jmods, and ProGuard reads the JDK classes from the jmods of this home.
-        System.getenv("PAPERPLAY_JAVA_HOME")?.let { javaHome = it }
-        // Without limits the JVM grows its heap to a quarter of the machine's RAM and keeps it. Serial GC needs no extra GC threads or
-        // regions, and the free-ratio flags hand unused heap back to the OS.
-        // 32M was too small for the covers and blur: Skia dropped tiles and covers showed grey blocks.
-        // -ShrinkHeapInSteps: the one collection when the window is hidden gives the heap back at once; by default it takes four.
-        // TieredStopAtLevel=1: only the quick compiler. The first scroll of a page has far fewer slow frames, as code is ready sooner.
-        jvmArgs += listOf("-Xms32m", "-Xmx448m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps", "-Xss512k", "-XX:MaxDirectMemorySize=128m", "-XX:ReservedCodeCacheSize=64m", "-XX:MaxMetaspaceSize=160m", "-Xshare:auto", "-Dpaperplay.version=${rootProject.extra["appVersion"]}", "-Dskiko.gpu.resourceCacheLimit=128M")
-        buildTypes.release.proguard {
-            isEnabled.set(true)
-            obfuscate.set(false)
-            optimize.set(false)
-            configurationFiles.from(project.file("proguard-rules.pro"))
-        }
-        nativeDistributions {
-            targetFormats(
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb,
-            )
-            packageName = "PaperPlay"
-            // The installers need plain MAJOR.MINOR.PATCH, so a beta number is dropped here and stays in the file name.
-            packageVersion = (rootProject.extra["appVersion"] as String).substringBefore("-")
-            // The packaged runtime only holds the modules named here: JDBC (the library database), naming and TLS.
-            modules("java.sql", "java.management", "java.naming", "jdk.unsupported", "jdk.crypto.ec", "jdk.httpserver")
-            // dbus-java's SASL EXTERNAL auth uses com.sun.security.auth.module.UnixSystem on Linux.
-            if (System.getProperty("os.name").orEmpty().lowercase().contains("linux")) {
-                modules("jdk.security.auth")
-            }
-            windows {
-                iconFile.set(iconDir.resolve("app.ico"))
-                menu = true
-                shortcut = true
-            }
-            linux {
-                iconFile.set(iconDir.resolve("icon.png"))
-                packageName = "paperplay"
-                menuGroup = "AudioVideo"
-                appCategory = "AudioVideo"
-                debMaintainer = "PaperPlay Contributors <noreply@users.noreply.github.com>"
-                debPackageVersion = (rootProject.extra["appVersion"] as String).substringBefore("-")
-            }
-
-            // Bundle the curated libvlc runtime so the app plays FLAC, ALAC,
-            // AAC, MP3, Opus, Vorbis, WAV, AIFF, and all other audio formats
-            // without requiring VLC to be installed on the user's machine.
-            //
-            // The resources directory layout mirrors src/jvmMain/resources/:
-            //   vlc/windows/   <- libvlc.dll, libvlccore.dll, plugins/
-            //   vlc/macos/     <- libvlc.dylib, libvlccore.dylib, plugins/   (future)
-            //   vlc/linux/     <- libvlc.so, libvlccore.so, plugins/         (future)
-            //
-            // VlcLoader in the player module reads compose.application.resources.dir
-            // at runtime to locate the correct platform sub-folder.
-            // Compose copies only the common/ and windows/ folders of this root into the app. The local libvlc runtime
-            // and TDLib are staged into windows/ by stagePackagingResources below.
-            appResourcesRootDir.set(packagingResources)
-        }
+// Trial branch: Nucleus builds a GraalVM native image. It takes the place of compose.desktop.application here.
+nucleus.application {
+    mainClass = "io.max.paperplay.desktop.MainKt"
+    graalvm {
+        isEnabled = true
+        imageName = "PaperPlay"
+        optimization = dev.nucleusframework.desktop.application.dsl.NativeImageOptimization.SIZE
+        maxHeapSize = "448m"
+        nativeImageConfigBaseDir.set(project.layout.projectDirectory.dir("graalvm"))
+    }
+    nativeDistributions {
+        packageName = "PaperPlay"
+        packageVersion = (rootProject.extra["appVersion"] as String).substringBefore("-")
+        modules("java.sql", "java.management", "java.naming", "jdk.unsupported", "jdk.crypto.ec", "jdk.httpserver")
+        windows { iconFile.set(iconDir.resolve("app.ico")) }
+        appResourcesRootDir.set(packagingResources)
     }
 }
 
