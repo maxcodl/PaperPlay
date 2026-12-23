@@ -371,7 +371,7 @@ internal class JavaLanSync(private val env: LanEnv) : LanSync {
         /** It answered that it blocks this device's version. */
         @Volatile var refused = false
         /** [SnapshotStore.fingerprint] after the last exchange on this link; null until one went through. */
-        @Volatile var lastPrint: Int? = null
+        @Volatile var lastPrint: Long? = null
         val blocked get() = !sameBuild && !forced && _blockVersions.value
 
         val waiting = ConcurrentHashMap<String, CompletableDeferred<JsonObject>>()

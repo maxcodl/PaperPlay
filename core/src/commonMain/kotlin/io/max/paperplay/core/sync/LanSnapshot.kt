@@ -1,6 +1,7 @@
 package io.max.paperplay.core.sync
 
 import io.max.paperplay.core.library.allSongsNow
+import io.max.paperplay.core.library.stableRead
 import io.max.paperplay.core.app.LibraryRepository
 import io.max.paperplay.core.filing.GONE_KEY
 import kotlinx.serialization.json.Json
@@ -46,57 +47,74 @@ object SnapshotCodec {
     fun encode(s: Snapshot): JsonObject = JsonObject(
         mapOf(
             "v" to JsonPrimitive(1),
-            "songs" to JsonArray(
-                s.state.songs.map { (id, v) ->
-                    val e = s.extra[id]
-                    JsonObject(
-                        buildMap<String, JsonElement> {
-                            put("id", JsonPrimitive(id)); put("title", JsonPrimitive(v.title)); put("edited", JsonPrimitive(v.userEdited))
-                            put("tagsAt", JsonPrimitive(v.tagsAt)); put("fav", JsonPrimitive(v.favorite)); put("favAt", JsonPrimitive(v.favoriteAt))
-                            put("plays", JsonPrimitive(v.plays)); put("skips", JsonPrimitive(v.skips)); put("last", v.lastPlayedAt.orNull())
-                            if (e != null) {
-                                put("artist", JsonPrimitive(e.artist)); put("album", JsonPrimitive(e.album)); put("genre", e.genre.orNull())
-                                put("year", e.year.orNull()); put("pinned", JsonPrimitive(e.pinned))
-                                e.lyrics?.let { put("lyr", JsonPrimitive(it)) }; e.releaseId?.let { put("rel", JsonPrimitive(it)) }
-                                e.coverUrl?.let { put("curl", JsonPrimitive(it)) }; e.metadataSource?.let { put("msrc", JsonPrimitive(it)) }
-                                if (e.enriched) put("enr", JsonPrimitive(true))
-                                if (e.coverAt != 0L) put("cat", JsonPrimitive(e.coverAt))
-                                if (e.hasCover) put("hc", JsonPrimitive(true))
-                                if (e.lyrManual) put("lm", JsonPrimitive(true))
-                                if (e.lyrAt != 0L) put("la", JsonPrimitive(e.lyrAt))
-                            }
-                        },
-                    )
+            "songs" to JsonArray(s.state.songs.map { (id, v) -> songJson(id, v, s.extra[id]) }),
+            "gone" to goneJson(s),
+            "playlists" to JsonArray(s.state.playlists.map { (uuid, p) -> playlistJson(uuid, p, s.order[uuid]) }),
+        ),
+    )
+
+    /**
+     * The same bytes as `encode(s).toString().encodeToByteArray()`, made one song at a time: the whole tree and its text at once were
+     * over 300 MB for 4,500 songs. [onPart] sees every piece before it is written.
+     */
+    fun encodeBytes(s: Snapshot, onPart: (JsonElement) -> Unit = {}): ByteArray {
+        val out = java.io.ByteArrayOutputStream(1 shl 16)
+        fun text(t: String) = out.write(t.encodeToByteArray())
+        fun part(e: JsonElement) { onPart(e); text(e.toString()) }
+        text("{\"v\":1,\"songs\":[")
+        var first = true
+        for ((id, v) in s.state.songs) { if (!first) text(","); first = false; part(songJson(id, v, s.extra[id])) }
+        text("],\"gone\":")
+        part(goneJson(s))
+        text(",\"playlists\":[")
+        first = true
+        for ((uuid, p) in s.state.playlists) { if (!first) text(","); first = false; part(playlistJson(uuid, p, s.order[uuid])) }
+        text("]}")
+        return out.toByteArray()
+    }
+
+    private fun goneJson(s: Snapshot) = JsonObject(s.state.gone.mapValues { JsonPrimitive(it.value) })
+
+    private fun songJson(id: String, v: SongSync, e: SongExtra?) = JsonObject(
+        buildMap<String, JsonElement> {
+            put("id", JsonPrimitive(id)); put("title", JsonPrimitive(v.title)); put("edited", JsonPrimitive(v.userEdited))
+            put("tagsAt", JsonPrimitive(v.tagsAt)); put("fav", JsonPrimitive(v.favorite)); put("favAt", JsonPrimitive(v.favoriteAt))
+            put("plays", JsonPrimitive(v.plays)); put("skips", JsonPrimitive(v.skips)); put("last", v.lastPlayedAt.orNull())
+            if (e != null) {
+                put("artist", JsonPrimitive(e.artist)); put("album", JsonPrimitive(e.album)); put("genre", e.genre.orNull())
+                put("year", e.year.orNull()); put("pinned", JsonPrimitive(e.pinned))
+                e.lyrics?.let { put("lyr", JsonPrimitive(it)) }; e.releaseId?.let { put("rel", JsonPrimitive(it)) }
+                e.coverUrl?.let { put("curl", JsonPrimitive(it)) }; e.metadataSource?.let { put("msrc", JsonPrimitive(it)) }
+                if (e.enriched) put("enr", JsonPrimitive(true))
+                if (e.coverAt != 0L) put("cat", JsonPrimitive(e.coverAt))
+                if (e.hasCover) put("hc", JsonPrimitive(true))
+                if (e.lyrManual) put("lm", JsonPrimitive(true))
+                if (e.lyrAt != 0L) put("la", JsonPrimitive(e.lyrAt))
+            }
+        },
+    )
+
+    private fun playlistJson(uuid: String, p: PlaylistSync, order: List<String>?) = JsonObject(
+        mapOf(
+            "uuid" to JsonPrimitive(uuid), "name" to JsonPrimitive(p.name), "modifiedAt" to JsonPrimitive(p.modifiedAt),
+            "deletedAt" to p.deletedAt.orNull(),
+            "items" to JsonArray(
+                p.items.map { (id, i) ->
+                    JsonObject(mapOf("id" to JsonPrimitive(id), "addedAt" to JsonPrimitive(i.addedAt), "removedAt" to i.removedAt.orNull()))
                 },
             ),
-            "gone" to JsonObject(s.state.gone.mapValues { JsonPrimitive(it.value) }),
-            "playlists" to JsonArray(
-                s.state.playlists.map { (uuid, p) ->
+            "src" to p.sourceUrl.orNull(),
+            "miss" to JsonArray(
+                p.missing.map { m ->
                     JsonObject(
                         mapOf(
-                            "uuid" to JsonPrimitive(uuid), "name" to JsonPrimitive(p.name), "modifiedAt" to JsonPrimitive(p.modifiedAt),
-                            "deletedAt" to p.deletedAt.orNull(),
-                            "items" to JsonArray(
-                                p.items.map { (id, i) ->
-                                    JsonObject(mapOf("id" to JsonPrimitive(id), "addedAt" to JsonPrimitive(i.addedAt), "removedAt" to i.removedAt.orNull()))
-                                },
-                            ),
-                            "src" to p.sourceUrl.orNull(),
-                            "miss" to JsonArray(
-                                p.missing.map { m ->
-                                    JsonObject(
-                                        mapOf(
-                                            "k" to JsonPrimitive(m.key), "t" to JsonPrimitive(m.title), "a" to JsonPrimitive(m.artist),
-                                            "d" to JsonPrimitive(m.durationSec), "p" to JsonPrimitive(m.position), "at" to m.sourceAddedAt.orNull(),
-                                        ),
-                                    )
-                                },
-                            ),
-                            "order" to JsonArray((s.order[uuid] ?: emptyList()).map { JsonPrimitive(it) }),
+                            "k" to JsonPrimitive(m.key), "t" to JsonPrimitive(m.title), "a" to JsonPrimitive(m.artist),
+                            "d" to JsonPrimitive(m.durationSec), "p" to JsonPrimitive(m.position), "at" to m.sourceAddedAt.orNull(),
                         ),
                     )
                 },
             ),
+            "order" to JsonArray(order.orEmpty().map { JsonPrimitive(it) }),
         ),
     )
 
@@ -197,9 +215,7 @@ class SnapshotStore(private val library: LibraryRepository, private val stillPos
                 lyricsMeta[s.unique_id]?.manual ?: false, lyricsMeta[s.unique_id]?.at ?: 0L,
             )
         }
-        for (p in db.playlistsQueries.emptyUuidPlaylists().executeAsList()) {
-            db.playlistsQueries.setPlaylistUuid(legacyPlaylistUuid(p.id, p.name), p.id)
-        }
+        fillPlaylistUuids()
         val entries = db.lanQueries.allEntries().executeAsList().groupBy { it.playlist_id }
         val lists = HashMap<String, PlaylistSync>()
         val order = HashMap<String, List<String>>()
@@ -213,6 +229,12 @@ class SnapshotStore(private val library: LibraryRepository, private val stillPos
             order[p.uuid] = es.filter { it.removed_at == null }.sortedWith(compareBy({ it.position }, { it.added_at })).map { it.unique_id }
         }
         return Snapshot(LibraryState(songs, goneRecord(), lists), extra, order)
+    }
+
+    private fun fillPlaylistUuids() {
+        for (p in db.playlistsQueries.emptyUuidPlaylists().executeAsList()) {
+            db.playlistsQueries.setPlaylistUuid(legacyPlaylistUuid(p.id, p.name), p.id)
+        }
     }
 
     private fun lyricsMetaOf(): Map<String, LyricsMeta> = readLyricsMeta(library)
@@ -242,8 +264,33 @@ class SnapshotStore(private val library: LibraryRepository, private val stillPos
         return due to stale
     }
 
-    /** Changes when anything a sync sends changes, or a song is added or removed; the timed LAN exchange skips a link when it has not. */
-    fun fingerprint(): Int = SnapshotCodec.encode(build()).toString().hashCode() * 31 + db.allSongsNow().size
+    /**
+     * Changes when anything a sync sends changes, or a song is added or removed; a timed sync does nothing when it has not. Read row by
+     * row and never through [build]: this runs every 10 minutes, and building the library as text for it left over 100 MB of garbage.
+     * A field added to [build] must be added here and to `syncFields` too. Row hashes are summed, so the row order does not matter.
+     */
+    fun fingerprint(): Long {
+        fillPlaylistUuids()
+        return db.stableRead {
+            val songs = db.lanQueries.syncFields { uid, remote, title, edited, tagsAt, fav, favAt, plays, skips, last, artist, album, genre, year,
+                pinned, lyrics, release, coverUrl, source, enrich, coverAt, hasCover ->
+                // A song from a music folder stays on this device; only that it is there counts.
+                if (remote == io.max.paperplay.core.app.LOCAL_REMOTE) 1L
+                else mix(uid, title, edited, tagsAt, fav, favAt, plays, skips, last, artist, album, genre, year, pinned, lyrics, release, coverUrl, source, enrich, coverAt, hasCover)
+            }.executeAsList().sum()
+            val lists = db.lanQueries.allPlaylistsWithUuid().executeAsList().sumOf { mix("list", it) }
+            val entries = db.lanQueries.allEntries { list, uid, added, removed, position -> mix("entry", list, uid, added, removed, position) }.executeAsList().sum()
+            val missing = db.syncQueries.allMissing().executeAsList().sumOf { mix("missing", it) }
+            songs + lists + entries + missing + mix(goneRecord(), library.pref(LYRICS_META_KEY))
+        }
+    }
+
+    private fun mix(vararg parts: Any?): Long {
+        var h = 1125899906842597L
+        for (p in parts) h = h * 31 + p.hashCode()
+        h = (h xor (h ushr 32)) * -7046029254386353131L
+        return h xor (h ushr 29)
+    }
 
     /**
      * Merges [remote] into the database (one transaction) and returns what changed. [brake] (LAN sync) refuses a deletion record that

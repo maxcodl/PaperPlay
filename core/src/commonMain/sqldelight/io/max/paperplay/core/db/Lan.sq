@@ -12,6 +12,12 @@ UPDATE playlists SET source_url = :sourceUrl WHERE id = :id;
 setPlaylistMeta:
 UPDATE playlists SET name = :name, modified_at = :modifiedAt, deleted_at = :deletedAt WHERE id = :id;
 
+-- What SnapshotStore.build sends of a song, for its fingerprint.
+syncFields:
+SELECT unique_id, remote_id, title, user_edited, tags_at, favorite, favorite_at, plays, skips, last_played_at, artist, album, genre, year,
+  pinned, lyrics, release_id, cover_url, metadata_source, enrich_state, cover_at, cover_path IS NOT NULL AS has_cover
+FROM songs;
+
 allEntries:
 SELECT playlist_songs.playlist_id AS playlist_id, songs.unique_id AS unique_id, playlist_songs.added_at AS added_at,
   playlist_songs.removed_at AS removed_at, playlist_songs.position AS position

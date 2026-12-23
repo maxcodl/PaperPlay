@@ -58,7 +58,10 @@ internal class FakeTransport(private val ch: FakeChannel) : SyncTransport {
 /** A library that is only its merge state; [apply] is the pure merge, as SnapshotStore does it for rows it has. */
 internal class FakeLibrary(var state: LibraryState) : SyncLibrary {
     var applies = 0
-    override fun snapshot() = Snapshot(state)
+    var snapshots = 0
+    var stamp: String? = null
+    override fun snapshot() = Snapshot(state).also { snapshots++ }
+    override fun stamp() = stamp
     override fun removals(remote: Snapshot) = Removals(state.songs.keys.count { k -> remote.state.gone[k] != null && k !in state.gone }, state.songs.size)
     override fun apply(remote: Snapshot, brake: Boolean): ApplyResult {
         applies++
@@ -107,6 +110,23 @@ class TelegramSyncTest {
     private fun song(title: String, at: Long = 10, fav: Boolean = false) = SongSync(title, false, at, fav, at, 0, 0, null)
     private fun lib(vararg ids: String, gone: Map<String, Long> = emptyMap()) = LibraryState(ids.associateWith { song(it) }, gone)
     private fun files() = ch.docs.map { it.first.fileName }
+
+    @Test fun anUnchangedLibraryIsNotBuiltAgainButAClearedChannelGetsItsFile() = kotlinx.coroutines.runBlocking {
+        val library = FakeLibrary(lib("s1")).apply { stamp = "1" }
+        val settings = MapSettings().apply { put(TgSyncKeys.ON, "1"); put(TgSyncKeys.CHAT, "-100") }
+        val sync = TelegramSync(
+            FakeTransport(ch), library, settings, MapSecrets(), scope, { "p" }, "PC", "1.0", 16, { now++ },
+            sleep = { sleeps += it; gate.receive() }, iterations = 1000,
+        )
+        sync.setPasscode("correct horse")
+        assertEquals(PublishResult.Sent, sync.publish())
+        assertEquals(PublishResult.Unchanged, sync.publish())
+        assertEquals(1, library.snapshots, "the snapshot was built although nothing changed")
+        library.state = lib("s1", "s2"); library.stamp = "2"
+        assertEquals(PublishResult.Sent, sync.publish())
+        sync.setChannel(-100)
+        assertEquals(PublishResult.Sent, sync.publish(), "a channel chosen again needs the file although the library is the same")
+    }
 
     private class BigSection : SyncSection {
         override val kind = "big"

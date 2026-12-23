@@ -62,6 +62,8 @@ object TgSyncKeys {
 interface SyncLibrary {
     /** What this device publishes. */
     fun snapshot(): Snapshot
+    /** Changes whenever [snapshot] does and is cheap to read; null: build the snapshot to find out. */
+    fun stamp(): String? = null
     /** What [remote] would remove here, without changing anything. */
     fun removals(remote: Snapshot): Removals
     fun apply(remote: Snapshot, brake: Boolean): ApplyResult
@@ -69,6 +71,7 @@ interface SyncLibrary {
 
 fun SnapshotStore.asSyncLibrary(): SyncLibrary = object : SyncLibrary {
     override fun snapshot() = build()
+    override fun stamp() = fingerprint().toString()
     override fun removals(remote: Snapshot) = this@asSyncLibrary.removals(remote)
     override fun apply(remote: Snapshot, brake: Boolean) = this@asSyncLibrary.apply(remote, brake)
 }
@@ -254,7 +257,7 @@ class TelegramSync(
     suspend fun publish(force: Boolean = false): PublishResult = lock.withLock { guarded { publishInner(force) } ?: PublishResult.Failed }
 
     private fun clearSent() {
-        for (k in kinds) { settings.put(TgSyncKeys.sent(k), ""); if (k != SYNC_KIND) settings.put(TgSyncKeys.stamp(k), "") }
+        for (k in kinds) { settings.put(TgSyncKeys.sent(k), ""); settings.put(TgSyncKeys.stamp(k), "") }
     }
 
     /** Answers a [DeleteConfirm]: [apply] true applies the held file with no brake, false keeps the library as it is. */
@@ -361,7 +364,7 @@ class TelegramSync(
         passcode()
         val listing = Listing(transport)
         val results = ArrayList<PublishResult>()
-        if (!leavesBigFilesToPc()) results += publishFile(SYNC_KIND, SnapshotCodec.encode(library.snapshot().sorted()), listing)
+        if (!leavesBigFilesToPc()) results += publishLibrary(listing)
         for (s in sections) results += publishSection(s, force, listing)
         _status.value = _status.value.copy(waitingForWifi = PublishResult.Deferred in results)
         return when {
@@ -369,6 +372,20 @@ class TelegramSync(
             PublishResult.Deferred in results -> PublishResult.Deferred
             else -> PublishResult.Unchanged
         }
+    }
+
+    private suspend fun publishLibrary(listing: Listing): PublishResult {
+        // Read before the snapshot, so a change made meanwhile is seen next time. The app version is in it: a new build may send more fields.
+        val stamp = library.stamp()?.let { "$it:$appVersion:${gen()}:$channel" }
+        if (stamp != null && settings.get(TgSyncKeys.stamp(SYNC_KIND)) == stamp) return PublishResult.Unchanged
+        val r = publishFile(SYNC_KIND, SnapshotCodec.encodeBytes(library.snapshot().sorted(), ::refuseSecrets), listing)
+        if (stamp != null && (r == PublishResult.Sent || r == PublishResult.Unchanged)) settings.put(TgSyncKeys.stamp(SYNC_KIND), stamp)
+        return r
+    }
+
+    private fun refuseSecrets(json: kotlinx.serialization.json.JsonElement) {
+        val leaks = secretKeysIn(json)
+        if (leaks.isNotEmpty()) throw IllegalStateException("the file would hold a secret field (${leaks.first()}); nothing was sent")
     }
 
     private suspend fun publishSection(s: SyncSection, force: Boolean, listing: Listing): PublishResult {
@@ -380,15 +397,13 @@ class TelegramSync(
         val last = settings.get(TgSyncKeys.last(s.kind))?.toLongOrNull()
         if (!force && last != null && clock() - last < s.minIntervalMs) return PublishResult.Unchanged
         val json = s.build() ?: return PublishResult.Unchanged
-        val r = publishFile(s.kind, json, listing)
+        refuseSecrets(json)
+        val r = publishFile(s.kind, json.toString().encodeToByteArray(), listing)
         if (stamp != null && (r == PublishResult.Sent || r == PublishResult.Unchanged)) settings.put(TgSyncKeys.stamp(s.kind), stamp)
         return r
     }
 
-    private suspend fun publishFile(kind: String, json: JsonObject, listing: Listing): PublishResult {
-        val leaks = secretKeysIn(json)
-        if (leaks.isNotEmpty()) throw IllegalStateException("the file would hold a secret field (${leaks.first()}); nothing was sent")
-        val plain = json.toString().encodeToByteArray()
+    private suspend fun publishFile(kind: String, plain: ByteArray, listing: Listing): PublishResult {
         val hash = SyncFile.hashOf(plain)
         val chat = channel ?: throw SyncUnavailable(SyncUnavailable.Reason.NoChannel, "Choose or create the sync channel first.")
         val sentKey = "$hash:${gen()}:$chat"
@@ -432,7 +447,7 @@ class TelegramSync(
         // This device's file was deleted (by "Delete sync data" on another device, or by hand): send it again.
         var resend = false
         for (k in kinds) if (named.none { it.device == me && it.kind == k } && !settings.get(TgSyncKeys.sent(k)).isNullOrEmpty()) {
-            settings.put(TgSyncKeys.sent(k), ""); if (k != SYNC_KIND) settings.put(TgSyncKeys.stamp(k), "")
+            settings.put(TgSyncKeys.sent(k), ""); settings.put(TgSyncKeys.stamp(k), "")
             resend = true
         }
         if (resend) onLocalChange()
