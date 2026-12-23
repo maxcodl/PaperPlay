@@ -219,8 +219,7 @@ fun FullPlayer(
     if (showEq) EqualizerDialog(backend) { showEq = false }
     if (devicesOpen && onOpenSettings != null) {
         val switchOutput = io.max.paperplay.ui.rememberOutputSwitcher()
-        val activeId = LocalOutputSwitch.current?.active?.collectAsState()?.value
-        PhoneDevicesDialog({ id -> onClose(); onOpenSettings(id) }, switchOutput, if (activeId == null) song else null) { devicesOpen = false }
+        PhoneDevicesDialog({ id -> onClose(); onOpenSettings(id) }, switchOutput, song) { devicesOpen = false }
     }
 }
 
@@ -412,38 +411,26 @@ private fun PlayerBody(
                         AppIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Louder", Modifier.size(18.dp), tint = scheme.onSurface.copy(alpha = 0.65f))
                     }
                     // Output device pill, like the AirPods one in Apple Music.
-                    val out = LocalOutputDevice.current ?: io.max.paperplay.ui.rememberOutputDevice()
                     var devicesOpen by remember { mutableStateOf(false) }
                     val switchOutput = io.max.paperplay.ui.rememberOutputSwitcher()
                     // When another linked device is the one playing, the pill says so instead of naming this phone's speaker or headphones.
-                    val activeId = LocalOutputSwitch.current?.active?.collectAsState()?.value
-                    val linked = LocalLanSync.current?.connected?.collectAsState()?.value.orEmpty()
-                    val remoteDevice = activeId?.let { id -> linked.firstOrNull { it.id == id } }
+                    val place = rememberPlayPlace()
                     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = stage1Alpha }, horizontalArrangement = Arrangement.Center) {
                         Row(
                             Modifier.clip(RoundedCornerShape(50)).background(scheme.onSurface.copy(alpha = 0.14f))
                                 .clickable(enabled = switchOutput != null || onDevices != null) { if (onDevices != null) devicesOpen = true else switchOutput?.invoke() }.padding(horizontal = 20.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            AppIcon(
-                                when {
-                                    remoteDevice != null -> if (remoteDevice.desktop) Icons.Rounded.Computer else Icons.Rounded.PhoneAndroid
-                                    out.external -> Icons.Rounded.Headphones
-                                    else -> Icons.Rounded.PhoneAndroid
-                                }, null, Modifier.size(20.dp),
-                            )
+                            AppIcon(place.icon, null, Modifier.size(20.dp))
                             // A short name with a quiet line under it: "Headphones" over "Realtek Audio", or "Playing on Phone" over "via Buds".
-                            val (title, caption) = if (remoteDevice != null) {
-                                val via = LocalLanSync.current?.remoteNow?.collectAsState()?.value?.get(remoteDevice.id)?.outName?.let { splitDeviceName(it).first }
-                                "Playing on ${remoteDevice.name}" to via?.let { "via $it" }
-                            } else splitDeviceName(out.name)
+                            val (title, caption) = if (place.remote != null) "Playing on ${place.remote.name}" to place.output?.let { "via $it" } else place.output.orEmpty() to place.detail
                             Column(Modifier.widthIn(max = 220.dp)) {
                                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                                 if (caption != null) Text(caption, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = scheme.onSurface.copy(alpha = 0.6f))
                             }
                         }
                     }
-                    if (devicesOpen && onDevices != null) PhoneDevicesDialog(onDevices, switchOutput, if (remoteDevice == null) song else null) { devicesOpen = false }
+                    if (devicesOpen && onDevices != null) PhoneDevicesDialog(onDevices, switchOutput, song) { devicesOpen = false }
                     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = stage1Alpha }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         if (onOpenLyrics != null) {
                             IconButton(onOpenLyrics, enabled = state.current != null) { AppIcon(Icons.Outlined.Lyrics, "Lyrics") }

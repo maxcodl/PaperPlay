@@ -220,6 +220,7 @@ internal fun ModernFullPlayer(
                                     onOpenLyrics = { onSetShowLyrics(true) },
                                     onOpenEq = onOpenEq,
                                     onOpenOutputInfo = onOpenOutputInfo,
+                                    onOpenDevices = onOpenDevices,
                                     interactive = interactive,
                                     animateWave = settledGlass,
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -307,6 +308,7 @@ internal fun ModernFullPlayer(
                                         onOpenLyrics = onOpenLyrics,
                                         onOpenEq = onOpenEq,
                                         onOpenOutputInfo = onOpenOutputInfo,
+                                        onOpenDevices = onOpenDevices,
                                         interactive = interactive,
                                         animateWave = settledGlass,
                                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -443,6 +445,7 @@ private fun ModernPhoneBody(
     onOpenLyrics: (() -> Unit)?,
     onOpenEq: (() -> Unit)?,
     onOpenOutputInfo: () -> Unit,
+    onOpenDevices: (() -> Unit)?,
     interactive: Boolean = true,
     animateWave: Boolean = true,
     modifier: Modifier = Modifier,
@@ -604,7 +607,7 @@ private fun ModernPhoneBody(
 
                 if (interactive) {
                     Box(Modifier.graphicsLayer { alpha = stage1Alpha }) {
-                        ModernProgress(song = song, state = state, backend = backend, animateWave = animateWave)
+                        ModernProgress(song = song, state = state, backend = backend, onOpenDevices = onOpenDevices, animateWave = animateWave)
                     }
                 } else {
                     // Stage 0 placeholder reserves exact height (52dp seek + 4dp gap + 22dp chips) so Stage 1 never jumps layout.
@@ -862,7 +865,7 @@ private fun ModernArtwork(
 }
 
 @Composable
-private fun ModernProgress(song: SongUi, state: PlaybackUiState, backend: PlayerControls, animateWave: Boolean = true) {
+private fun ModernProgress(song: SongUi, state: PlaybackUiState, backend: PlayerControls, onOpenDevices: (() -> Unit)?, animateWave: Boolean = true) {
     val total = if (state.durationMs > 0) state.durationMs else song.durationSec * 1000L
     val pos by backend.position.collectAsState()
     val smooth = rememberSmoothPositionMs(backend, state.playing)
@@ -910,6 +913,7 @@ private fun ModernProgress(song: SongUi, state: PlaybackUiState, backend: Player
                     maxLines = 1,
                 )
             }
+            PlayPlaceChip(onOpenDevices, Modifier.weight(1f, fill = false).padding(horizontal = 8.dp))
             GlassChip {
                 Text(
                     formatDuration(total / 1000),
@@ -919,6 +923,17 @@ private fun ModernProgress(song: SongUi, state: PlaybackUiState, backend: Player
                 )
             }
         }
+    }
+}
+
+/** Where the song plays, between the two times so the layout stays as it was; opens the device sheet. */
+@Composable
+private fun PlayPlaceChip(onOpenDevices: (() -> Unit)?, modifier: Modifier) {
+    val palette = LocalModernPlayerPalette.current
+    val place = rememberPlayPlace()
+    GlassChip(modifier, onClick = onOpenDevices) {
+        AppIcon(place.icon, if (onOpenDevices != null) "Devices" else null, Modifier.size(14.dp), tint = if (place.remote != null) palette.accent else palette.onPlayer)
+        Text(place.line, style = MaterialTheme.typography.labelSmall, color = palette.onPlayer, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -401,7 +401,8 @@ private fun ModernMiniPlayer(
     val cover = coverSchemeHeld(song.coverUri, dark = tokens.dark)
     val outputInfo = outputInfoFlow?.collectAsState()?.value
     val outDevice = LocalOutputDevice.current ?: io.max.paperplay.ui.rememberOutputDevice()
-    val outputIcon = androidx.compose.runtime.remember(outputInfo, outDevice) { resolveOutputIcon(outputInfo, outDevice) }
+    val place = rememberPlayPlace()
+    val outputIcon = if (place.remote != null) place.icon else androidx.compose.runtime.remember(outputInfo, outDevice) { resolveOutputIcon(outputInfo, outDevice) }
 
     val pillHeight = 68.dp
     val pillShape = appShape(tokens.dock.cornerRadius, CornerArea.Bars)
@@ -431,7 +432,7 @@ private fun ModernMiniPlayer(
         onDispose { coverBounds?.clearMini() }
     }
 
-    val stateDesc = if (state.playing) "Playing" else "Paused"
+    val stateDesc = (if (state.playing) "Playing" else "Paused") + place.remote?.let { " on ${it.name}" }.orEmpty()
     val dismissHint = if (!state.playing) ", swipe down to dismiss" else ""
     Box(
         modifier
@@ -596,7 +597,7 @@ private fun ModernMiniPlayer(
                             tint = tokens.dock.contentMutedColor,
                         )
                         Text(
-                            text = artist,
+                            text = listOfNotNull(place.remote?.let { "On ${it.name}" }, artist).joinToString(" · "),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Normal),

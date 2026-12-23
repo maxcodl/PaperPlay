@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.max.paperplay.core.sync.LanDevice
 import io.max.paperplay.core.sync.LanSync
 import io.max.paperplay.ui.components.AppIcon
 import kotlinx.coroutines.delay
@@ -69,6 +70,31 @@ internal fun splitDeviceName(raw: String): Pair<String, String?> {
     if (cut <= 0 || !name.endsWith(")")) return name to null
     val detail = name.substring(cut + 2).removeSuffix(")").replace("(R)", "").replace("(TM)", "").replace(Regex("\\s+"), " ").trim()
     return name.substring(0, cut).trim() to detail.ifBlank { null }
+}
+
+/** Where the song is heard: on a linked device ([remote]) or here, with the [output] in use there and its quiet [detail]. */
+internal data class PlayPlace(val remote: LanDevice?, val output: String?, val detail: String? = null, val external: Boolean = false) {
+    /** One line: "Playing on DELL · Headphones", or only the output's name when it plays here. */
+    val line: String get() = listOfNotNull(remote?.let { "Playing on ${it.name}" }, output).joinToString(" · ")
+    val icon get() = when {
+        remote != null -> if (remote.desktop) Icons.Rounded.Computer else Icons.Rounded.PhoneAndroid
+        external -> Icons.Rounded.Headphones
+        io.max.paperplay.ui.isPhone -> Icons.Rounded.PhoneAndroid
+        else -> Icons.Rounded.Computer
+    }
+}
+
+@Composable
+internal fun rememberPlayPlace(): PlayPlace {
+    val lan = LocalLanSync.current
+    val activeId = LocalOutputSwitch.current?.active?.collectAsState()?.value
+    val linked = lan?.connected?.collectAsState()?.value.orEmpty()
+    val remote = activeId?.let { id -> linked.firstOrNull { it.id == id } }
+    val now = lan?.remoteNow?.collectAsState()?.value
+    val out = LocalOutputDevice.current ?: io.max.paperplay.ui.rememberOutputDevice()
+    if (remote != null) return PlayPlace(remote, now?.get(remote.id)?.outName?.let { splitDeviceName(it).first })
+    val (name, detail) = splitDeviceName(out.name)
+    return PlayPlace(null, name, detail, out.external)
 }
 
 /**
@@ -190,6 +216,8 @@ fun DevicesActions(onOpen: ((String) -> Unit)?, switchOutput: (() -> Unit)?, onD
 internal fun PhoneDevicesDialog(onOpen: (String) -> Unit, switchOutput: (() -> Unit)?, current: SongUi?, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val out = io.max.paperplay.ui.rememberOutputDevice()
+    // While another device plays, this phone's card neither names the song nor stands out.
+    val here = LocalOutputSwitch.current?.active?.collectAsState()?.value == null
     val tokens = io.max.paperplay.ui.theme.LocalModernTokens.current
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -200,14 +228,14 @@ internal fun PhoneDevicesDialog(onOpen: (String) -> Unit, switchOutput: (() -> U
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("Play on", style = MaterialTheme.typography.headlineSmall)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(scheme.primaryContainer.copy(alpha = 0.55f)).padding(18.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(if (here) scheme.primaryContainer.copy(alpha = 0.55f) else scheme.onSurface.copy(alpha = 0.06f)).padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     val (outTitle, outDetail) = splitDeviceName(out.name)
                     Text(outTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull("This phone", outDetail).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (current != null) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (current != null && here) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(Icons.Rounded.GraphicEq, null, Modifier.size(18.dp), tint = scheme.primary)
                         Text(
                             "${current.title} - ${current.artist}", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium,
@@ -215,7 +243,7 @@ internal fun PhoneDevicesDialog(onOpen: (String) -> Unit, switchOutput: (() -> U
                         )
                     }
                 }
-                AppIcon(if (out.external) Icons.Rounded.Headphones else Icons.Rounded.PhoneAndroid, null, Modifier.size(44.dp), tint = scheme.primary)
+                AppIcon(if (out.external) Icons.Rounded.Headphones else Icons.Rounded.PhoneAndroid, null, Modifier.size(44.dp), tint = if (here) scheme.primary else scheme.onSurfaceVariant)
             }
             LanDevicesSection()
             DevicesActions(onOpen, switchOutput, onDismiss)
