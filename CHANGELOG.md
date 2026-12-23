@@ -2,6 +2,15 @@
 
 All notable changes to PaperPlay are listed here, newest first. Each stable release adds its section automatically.
 
+## [1.30.1] - 2026-12-23
+
+### Other changes
+- PC in the tray uses less than half the memory: songs are shared, covers and freed blocks are given back, played audio is not kept ([`7bf0d26`](https://github.com/maxcodl/PaperPlay/commit/7bf0d26634641fb51f84d9096e9eecbb33a3d7ef))
+- Sync checks for changes song by song and writes the library in pieces, with far less memory ([`f8b3fad`](https://github.com/maxcodl/PaperPlay/commit/f8b3fad182390e5748f6b544d908b3c11af4b385))
+- Modern player and mini player say which device the song plays on, and the Play on sheet names it only there ([`30cf410`](https://github.com/maxcodl/PaperPlay/commit/30cf4107c1f551426e33f89bc3b1e533b137e7b7))
+
+**Full changes:** [v1.30.0...v1.30.1](https://github.com/maxcodl/PaperPlay/compare/v1.30.0...v1.30.1)
+
 ## [1.30.0] - 2026-12-22
 
 ### Added
