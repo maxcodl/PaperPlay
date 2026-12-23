@@ -269,19 +269,23 @@ class SnapshotStore(private val library: LibraryRepository, private val stillPos
      * row and never through [build]: this runs every 10 minutes, and building the library as text for it left over 100 MB of garbage.
      * A field added to [build] must be added here and to `syncFields` too. Row hashes are summed, so the row order does not matter.
      */
-    fun fingerprint(): Long {
+    fun fingerprint(): String {
         fillPlaylistUuids()
         return db.stableRead {
+            var played = 0L // apart from the rest: see [TelegramSync.PLAYS_MS]
             val songs = db.lanQueries.syncFields { uid, remote, title, edited, tagsAt, fav, favAt, plays, skips, last, artist, album, genre, year,
                 pinned, lyrics, release, coverUrl, source, enrich, coverAt, hasCover ->
                 // A song from a music folder stays on this device; only that it is there counts.
                 if (remote == io.max.paperplay.core.app.LOCAL_REMOTE) 1L
-                else mix(uid, title, edited, tagsAt, fav, favAt, plays, skips, last, artist, album, genre, year, pinned, lyrics, release, coverUrl, source, enrich, coverAt, hasCover)
+                else {
+                    played += mix(uid, plays, skips, last)
+                    mix(uid, title, edited, tagsAt, fav, favAt, artist, album, genre, year, pinned, lyrics, release, coverUrl, source, enrich, coverAt, hasCover)
+                }
             }.executeAsList().sum()
             val lists = db.lanQueries.allPlaylistsWithUuid().executeAsList().sumOf { mix("list", it) }
             val entries = db.lanQueries.allEntries { list, uid, added, removed, position -> mix("entry", list, uid, added, removed, position) }.executeAsList().sum()
             val missing = db.syncQueries.allMissing().executeAsList().sumOf { mix("missing", it) }
-            songs + lists + entries + missing + mix(goneRecord(), library.pref(LYRICS_META_KEY))
+            "${songs + lists + entries + missing + mix(goneRecord(), library.pref(LYRICS_META_KEY))}+$played"
         }
     }
 

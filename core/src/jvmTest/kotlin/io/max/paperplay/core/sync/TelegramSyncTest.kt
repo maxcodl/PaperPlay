@@ -128,6 +128,28 @@ class TelegramSyncTest {
         assertEquals(PublishResult.Sent, sync.publish(), "a channel chosen again needs the file although the library is the same")
     }
 
+    /** 23 Dec: every play changed the counts, so the whole library was built and sent every 10 minutes while music played. */
+    @Test fun playsAloneSendTheLibraryOnceAnHourButAnEditGoesAtOnce() = kotlinx.coroutines.runBlocking {
+        val library = FakeLibrary(lib("s1")).apply { stamp = "1+1" }
+        val settings = MapSettings().apply { put(TgSyncKeys.ON, "1"); put(TgSyncKeys.CHAT, "-100") }
+        val sync = TelegramSync(
+            FakeTransport(ch), library, settings, MapSecrets(), scope, { "p" }, "PC", "1.0", 16, { now++ },
+            sleep = { sleeps += it; gate.receive() }, iterations = 1000,
+        )
+        sync.setPasscode("correct horse")
+        assertEquals(PublishResult.Sent, sync.publish())
+        library.state = lib("s1", "s2"); library.stamp = "1+-2"
+        assertEquals(PublishResult.Unchanged, sync.publish())
+        assertEquals(1, library.snapshots, "the library was built for a play count")
+        assertEquals(PublishResult.Sent, sync.publish(force = true), "Sync now always sends")
+        library.state = lib("s1", "s2", "s3"); library.stamp = "1+3"
+        assertEquals(PublishResult.Unchanged, sync.publish())
+        now += TelegramSync.PLAYS_MS
+        assertEquals(PublishResult.Sent, sync.publish(), "the plays go up after an hour")
+        library.state = lib("s1"); library.stamp = "2+3"
+        assertEquals(PublishResult.Sent, sync.publish(), "an edit does not wait")
+    }
+
     private class BigSection : SyncSection {
         override val kind = "big"
         override val heavy = true

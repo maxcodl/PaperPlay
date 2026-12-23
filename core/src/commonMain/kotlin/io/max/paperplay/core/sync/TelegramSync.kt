@@ -62,7 +62,7 @@ object TgSyncKeys {
 interface SyncLibrary {
     /** What this device publishes. */
     fun snapshot(): Snapshot
-    /** Changes whenever [snapshot] does and is cheap to read; null: build the snapshot to find out. */
+    /** Changes whenever [snapshot] does and is cheap to read; null: build the snapshot to find out. A part from '+' on stands for plays only. */
     fun stamp(): String? = null
     /** What [remote] would remove here, without changing anything. */
     fun removals(remote: Snapshot): Removals
@@ -71,7 +71,7 @@ interface SyncLibrary {
 
 fun SnapshotStore.asSyncLibrary(): SyncLibrary = object : SyncLibrary {
     override fun snapshot() = build()
-    override fun stamp() = fingerprint().toString()
+    override fun stamp() = fingerprint()
     override fun removals(remote: Snapshot) = this@asSyncLibrary.removals(remote)
     override fun apply(remote: Snapshot, brake: Boolean) = this@asSyncLibrary.apply(remote, brake)
 }
@@ -170,6 +170,7 @@ class TelegramSync(
     private val held = LinkedHashMap<String, Pair<DeleteConfirm, Snapshot>>()
     private var publishJob: Job? = null
     private var arrivalJob: Job? = null
+    private var playsJob: Job? = null
     private var listenJob: Job? = null
     private var failures = 0
     private var blockedUntil = 0L
@@ -364,7 +365,7 @@ class TelegramSync(
         passcode()
         val listing = Listing(transport)
         val results = ArrayList<PublishResult>()
-        if (!leavesBigFilesToPc()) results += publishLibrary(listing)
+        if (!leavesBigFilesToPc()) results += publishLibrary(listing, force)
         for (s in sections) results += publishSection(s, force, listing)
         _status.value = _status.value.copy(waitingForWifi = PublishResult.Deferred in results)
         return when {
@@ -374,12 +375,22 @@ class TelegramSync(
         }
     }
 
-    private suspend fun publishLibrary(listing: Listing): PublishResult {
+    private suspend fun publishLibrary(listing: Listing, force: Boolean): PublishResult {
         // Read before the snapshot, so a change made meanwhile is seen next time. The app version is in it: a new build may send more fields.
         val stamp = library.stamp()?.let { "$it:$appVersion:${gen()}:$channel" }
-        if (stamp != null && settings.get(TgSyncKeys.stamp(SYNC_KIND)) == stamp) return PublishResult.Unchanged
+        val sent = settings.get(TgSyncKeys.stamp(SYNC_KIND))
+        if (stamp != null && sent == stamp) return PublishResult.Unchanged
+        // Listening alone changes play counts all the time; the whole library (3 MB) went up every 10 minutes for them.
+        val since = clock() - (settings.get(TgSyncKeys.last(SYNC_KIND))?.toLongOrNull() ?: 0L)
+        if (!force && stamp != null && sent != null && '+' in stamp && since in 0 until PLAYS_MS && sent.replace(PLAYS_PART, "") == stamp.replace(PLAYS_PART, "")) {
+            if (playsJob?.isActive != true) playsJob = scope.launch { sleep(PLAYS_MS - since); onLocalChange() }
+            return PublishResult.Unchanged
+        }
         val r = publishFile(SYNC_KIND, SnapshotCodec.encodeBytes(library.snapshot().sorted(), ::refuseSecrets), listing)
-        if (stamp != null && (r == PublishResult.Sent || r == PublishResult.Unchanged)) settings.put(TgSyncKeys.stamp(SYNC_KIND), stamp)
+        if (stamp != null && (r == PublishResult.Sent || r == PublishResult.Unchanged)) {
+            settings.put(TgSyncKeys.stamp(SYNC_KIND), stamp)
+            settings.put(TgSyncKeys.last(SYNC_KIND), clock().toString())
+        }
         return r
     }
 
@@ -615,6 +626,9 @@ class TelegramSync(
         const val MIN_PASSCODE = 8
         const val DEBOUNCE_MS = 10 * 60_000L
         const val ARRIVAL_MS = 5_000L
+        /** Plays alone send the library this often at most. */
+        const val PLAYS_MS = 60 * 60_000L
+        private val PLAYS_PART = Regex("\\+-?\\d+")
         const val BACKOFF_START_MS = 60_000L
         const val BACKOFF_MAX_MS = 60 * 60_000L
         /** Above this a file waits for Wi-Fi unless mobile data is allowed. */
