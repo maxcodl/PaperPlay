@@ -67,6 +67,12 @@ class WindowsHost : DesktopHost {
     override fun trimMemory() =
         MemoryTrim.trim()
 
+    override fun compactMemory() =
+        MemoryTrim.compact()
+
+    override fun nativeHeap(): Pair<Long, Long>? =
+        MemoryTrim.nativeHeap()
+
     override fun copyTextToClipboard(text: String) =
         copyToAwtClipboard(text)
 

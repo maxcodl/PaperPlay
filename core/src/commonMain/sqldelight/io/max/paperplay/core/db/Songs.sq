@@ -44,6 +44,13 @@ CREATE TABLE songs (
 allSongs:
 SELECT * FROM songs ORDER BY date DESC;
 
+-- What the chat index compares its posts with; no lyrics and no play counts.
+indexFields:
+SELECT unique_id, remote_id, title, artist, size, duration_sec, mime, file_name, bit_depth, sample_rate FROM songs;
+
+postsInChat:
+SELECT message_id, title FROM songs WHERE chat_id = :chatId;
+
 coverPaths:
 SELECT unique_id, cover_path FROM songs WHERE cover_path IS NOT NULL AND cover_path <> '';
 

@@ -89,6 +89,14 @@ interface DesktopHost {
         System.gc()
     }
 
+    /** Like [trimMemory] but leaves the pages in use in memory, so it can run again and again while music plays. */
+    fun compactMemory() {
+        System.gc()
+    }
+
+    /** Bytes used and held by native code, or null when the system does not say. */
+    fun nativeHeap(): Pair<Long, Long>? = null
+
     // ---- share / show in folder ----
     fun copyTextToClipboard(text: String) = copyToAwtClipboard(text)
     fun showInFolder(file: File) {}

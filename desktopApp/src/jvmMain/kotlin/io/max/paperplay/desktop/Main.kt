@@ -155,7 +155,7 @@ private fun installFileDrop(window: java.awt.Window) {
 private var instanceLock: Any? = null
 private val showMain = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-/** One line of JVM memory numbers: heap, non-heap, direct and mapped buffers, loaded classes, threads. */
+/** One line of memory numbers: heap, non-heap, native (used and held; Windows only), direct and mapped buffers, loaded classes, threads. */
 private fun jvmMemoryLine(): String {
     val mb = 1024.0 * 1024.0
     fun f(x: Long) = "%.1f".format(x / mb)
@@ -165,6 +165,7 @@ private fun jvmMemoryLine(): String {
     val pools = java.lang.management.ManagementFactory.getPlatformMXBeans(java.lang.management.BufferPoolMXBean::class.java)
     fun pool(name: String) = pools.firstOrNull { it.name == name }?.memoryUsed ?: 0L
     return "Heap: ${f(heap.used)}/${f(heap.committed)} MB (max ${f(heap.max)}) | NonHeap: ${f(non.used)}/${f(non.committed)} MB | " +
+        (DesktopHosts.current.nativeHeap()?.let { (used, held) -> "Native: ${f(used)}/${f(held)} MB | " } ?: "") +
         "DirectBuf: ${f(pool("direct"))} MB, mapped ${f(pool("mapped"))} MB | Classes: ${java.lang.management.ManagementFactory.getClassLoadingMXBean().loadedClassCount} | " +
         "Threads: ${java.lang.management.ManagementFactory.getThreadMXBean().threadCount}"
 }
@@ -545,7 +546,7 @@ fun main(args: Array<String>) {
                     // Here and not only in the shell: its own clean-up ends with the window and waits for frames while minimized.
                     io.max.paperplay.ui.app.SharedCovers.loader.clear()
                     host.trimMemory()
-                    keepHeapSmall(Runtime.getRuntime()::totalMemory, System::gc)
+                    keepHeapSmall(Runtime.getRuntime()::totalMemory, host::compactMemory)
                 }
             }
         }

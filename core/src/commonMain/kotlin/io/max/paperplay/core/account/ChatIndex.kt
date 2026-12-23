@@ -1,6 +1,7 @@
 package io.max.paperplay.core.account
 
 import io.max.paperplay.core.library.allSongsNow
+import io.max.paperplay.core.library.stableRead
 import io.max.paperplay.core.app.LibraryRepository
 import io.max.paperplay.core.integrations.MatchKind
 import io.max.paperplay.core.integrations.bestMatch
@@ -340,6 +341,7 @@ class ChatIndex(
 
     private val flagsLock = Mutex()
     private var flagsInput: Any? = null
+    private var flagsQuick: Any? = null
     private var flagsStamp = -1L
 
     /**
@@ -348,19 +350,29 @@ class ChatIndex(
      */
     override suspend fun updateFlags() = flagsLock.withLock {
         store.prepare()
-        val all = library.repo.db.allSongsNow()
-        val real = all.filter { it.remote_id != io.max.paperplay.core.app.ACCOUNT_REMOTE }
-        val ids = real.mapTo(HashSet()) { it.unique_id } + library.repo.db.filingQueries.allPostCopies().executeAsList().map { it.unique_id }
-        val byKey = real.groupBy { looseTitleKey(it.title, it.artist) }.filterKeys { it.isNotEmpty() }
-        val lists = library.repo.db.playlistsQueries
-        val wanted = lists.livePlaylists().executeAsList()
-            .flatMap { pl -> lists.missingTracks(pl.id).executeAsList() }
+        val db = library.repo.db
+        val copies = db.filingQueries.allPostCopies().executeAsList().map { it.unique_id }
+        val lists = db.playlistsQueries
+        val waiting = lists.livePlaylists().executeAsList().flatMap { pl -> lists.missingTracks(pl.id).executeAsList() }
             .map { Triple(it.title, it.artist, it.duration_sec.toInt()) }.distinct()
-            .groupBy { looseTitleKey(it.first, it.second) }.filterKeys { it.isNotEmpty() }
         val mainId = mainChat()
-        val input = listOf(ids, byKey.mapValues { (_, v) -> v.map { Triple(it.unique_id, it.size, it.duration_sec) } }, wanted, mainId)
         val stamp = store.changes.value
-        if (input == flagsInput && stamp == flagsStamp) return@withLock
+        // Every play signals a library change. Reading all songs with their lyrics to find that nothing here changed left 50 MB of garbage each time.
+        val songs = db.stableRead {
+            db.songsQueries.indexFields { uid, remote, title, artist, size, dur, mime, file, bits, rate ->
+                (listOf(uid, remote, title, artist, size, dur, mime, file, bits, rate).hashCode() * -7046029254386353131L).let { it xor (it ushr 29) }
+            }.executeAsList().let { it.size to it.sum() }
+        }
+        val quick = listOf(songs, copies.toHashSet(), waiting, mainId)
+        if (quick == flagsQuick && stamp == flagsStamp) return@withLock
+        val all = db.allSongsNow()
+        val real = all.filter { it.remote_id != io.max.paperplay.core.app.ACCOUNT_REMOTE }
+        val ids = real.mapTo(HashSet()) { it.unique_id } + copies
+        val byKey = real.groupBy { looseTitleKey(it.title, it.artist) }.filterKeys { it.isNotEmpty() }
+        val wanted = waiting
+            .groupBy { looseTitleKey(it.first, it.second) }.filterKeys { it.isNotEmpty() }
+        val input = listOf(ids, byKey.mapValues { (_, v) -> v.map { Triple(it.unique_id, it.size, it.duration_sec) } }, wanted, mainId)
+        if (input == flagsInput && stamp == flagsStamp) { flagsQuick = quick; return@withLock }
         // Of each track waited for: the best copy in each chat, and only when the artist and the length agree too.
         fun pickWanted(posts: List<ChatPost>): Set<Pair<Long, Long>> = posts.groupBy { looseTitleKey(it.title, it.artist) }.flatMap { (key, sameTitle) ->
             sameTitle.groupBy { it.chatId }.flatMap { (chat, inChat) ->
@@ -376,6 +388,7 @@ class ChatIndex(
             true to (if (better) betterReason(p.asSong(), mine) else null)
         }
         flagsInput = input
+        flagsQuick = quick
         // Posts that came while this ran may have missed it: only its own signal counts as seen.
         flagsStamp = stamp + 1
     }
@@ -530,7 +543,7 @@ class ChatIndex(
         var removed = 0
         for (c in store.chats()) {
             if (!c.complete || !c.joined || c.postCount == 0 || !sameIdsForAll(c.id)) continue
-            val rows = library.songsInChat(c.id).filter { it.message_id <= c.newestMessageId }
+            val rows = library.repo.db.stableRead { library.repo.db.songsQueries.postsInChat(c.id).executeAsList() }.filter { it.message_id <= c.newestMessageId }
             if (rows.isEmpty()) continue
             val alive = store.messageIds(c.id)
             val dead = rows.filter { it.message_id !in alive }
@@ -541,7 +554,7 @@ class ChatIndex(
             }
             // One transaction and one change signal: a signal per song made every open list read the whole library again for each one,
             // which ran the phone out of memory.
-            library.batch { for (s in dead) library.repo.removePost(s.chat_id, s.message_id) }
+            library.batch { for (s in dead) library.repo.removePost(c.id, s.message_id) }
             for (s in dead) {
                 io.max.paperplay.player.PlayLog.log("index", "Removed \"${s.title}\": its post is no longer in ${c.title}")
             }

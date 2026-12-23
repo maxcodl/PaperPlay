@@ -128,6 +128,38 @@ class ChatIndexTest {
         assertEquals(listOf("d"), index.page(-1_000_000_000_005, IndexFilter.Wanted, "", 0, 10).map { it.post.uniqueId })
     }
 
+    /** Counts the reads of the whole library. */
+    private class CountingDriver(private val d: app.cash.sqldelight.db.SqlDriver) : app.cash.sqldelight.db.SqlDriver by d {
+        var wholeLibrary = 0
+        override fun <R> executeQuery(
+            identifier: Int?, sql: String, mapper: (app.cash.sqldelight.db.SqlCursor) -> app.cash.sqldelight.db.QueryResult<R>,
+            parameters: Int, binders: (app.cash.sqldelight.db.SqlPreparedStatement.() -> Unit)?,
+        ): app.cash.sqldelight.db.QueryResult<R> {
+            if ("lyrics" in sql && "WHERE" !in sql) wholeLibrary++
+            return d.executeQuery(identifier, sql, mapper, parameters, binders)
+        }
+    }
+
+    @Test
+    fun aPlayDoesNotReadTheWholeLibraryAgainButARenameDoes() = runBlocking {
+        val driver = CountingDriver(libraryDriver())
+        val library = LibraryRepository(LibraryRepo(LibraryDatabase(driver)) { ++now }) { ++now }
+        val index = ChatIndex(account, IndexStore(driver), library, { main }, { ++now })
+        account.batches = listOf(listOf(post(30, "u3", "Three")))
+        index.indexChat(ChatInfo(-1_000_000_000_005, "Chat", true), false)
+        library.upsertBotSong(post(1, "m1", "Mine").asSong().copy(chat_id = main, message_id = 7))
+        index.updateFlags(); index.updateFlags()
+        val song = library.songByUniqueId("m1")!!
+        driver.wholeLibrary = 0
+        library.markPlayedNow(song)
+        index.updateFlags(); index.pruneDeadRows()
+        assertEquals(0, driver.wholeLibrary)
+        driver.execute(null, "UPDATE songs SET title = 'Three', artist = 'A', duration_sec = 200 WHERE unique_id = 'm1'", 0)
+        index.updateFlags()
+        assertEquals(1, driver.wholeLibrary)
+        assertTrue(index.songs(-1_000_000_000_005).first().single().inMainChat)
+    }
+
     @Test
     fun matchesPreferSureThenCloserLength() = runBlocking {
         account.batches = listOf(listOf(post(30, "a", "Song", dur = 300), post(20, "b", "Song", dur = 201), post(10, "c", "Other")))
