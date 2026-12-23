@@ -154,6 +154,8 @@ afterEvaluate {
 // Trial branch: Nucleus builds a GraalVM native image. It takes the place of compose.desktop.application here.
 nucleus.application {
     mainClass = "io.max.paperplay.desktop.MainKt"
+    // The normal app's JVM limits, so `run` on the build machine is a fair comparison.
+    jvmArgs += listOf("-Xms32m", "-Xmx448m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps", "-Xss512k", "-XX:MaxDirectMemorySize=128m", "-XX:ReservedCodeCacheSize=64m", "-XX:MaxMetaspaceSize=160m", "-Dskiko.gpu.resourceCacheLimit=128M")
     graalvm {
         isEnabled = true
         imageName = "PaperPlay"

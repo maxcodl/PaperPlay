@@ -31,6 +31,11 @@ internal object DesktopSelfTest {
             val sealed = io.max.paperplay.core.backup.desktopSecretStore(File(dir, "sealed"))
             sealed.put("k", byteArrayOf(1, 2, 3))
             check(sealed.get("k")?.toList() == listOf<Byte>(1, 2, 3)) { "Windows-encrypted secrets round-trip failed" }
+            // Trial: Telegram's library and the equalizer's maths answer a call that needs no account.
+            findTdlibDir()?.let { System.setProperty("jna.library.path", it) }
+            val td = io.max.paperplay.core.telegram.TdJsonNative.execute("""{"@type":"getTextEntities","text":"@telegram"}""")
+            check(td != null && "textEntityTypeMention" in td) { "Telegram library answered: $td" }
+            check(io.max.paperplay.player.NativeEqMath.nativeAvailable) { "equalizer library did not load" }
             val dbPath = File(dir, "selftest.sqlite").absolutePath
             platform.openDriver(dbPath).close()
 

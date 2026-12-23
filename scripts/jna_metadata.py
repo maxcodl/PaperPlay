@@ -37,6 +37,12 @@ for name, sup, faces, is_interface in sorted(classes):
     elif CALLBACKS & set(faces) or any(f.endswith(("Proc", "Fn")) for f in faces):  # a class or lambda that native code calls back
         out.append({"type": dotted, "allDeclaredMethods": True, "allPublicMethods": True, "jniAccessible": True})
 assert out, "no JNA classes found"
+# jna-platform's Windows encryption (Crypt32Util), which seals the saved logins.
+W = "com.sun.jna.platform.win32."
+for lib in ("Crypt32", "Kernel32"):
+    out += [{"type": {"proxy": [W + lib]}}, {"type": W + lib, "allDeclaredMethods": True, "allPublicMethods": True, "allDeclaredFields": True}]
+for s in ("WinCrypt$DATA_BLOB", "WinCrypt$DATA_BLOB$ByReference", "WinCrypt$CRYPTPROTECT_PROMPTSTRUCT", "WinDef$HWND", "WinNT$HANDLE"):
+    out.append({"type": W + s, "allDeclaredConstructors": True, "allPublicConstructors": True, "allDeclaredFields": True, "allPublicFields": True, "allDeclaredMethods": True})
 os.makedirs(os.path.dirname(sys.argv[1]), exist_ok=True)
 json.dump({"reflection": out}, open(sys.argv[1], "w", encoding="utf-8", newline="\n"), indent=1)
 print(len(out), "entries"); print("\n".join(sorted({json.dumps(e["type"]) for e in out})))

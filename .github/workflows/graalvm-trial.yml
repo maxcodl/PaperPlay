@@ -121,6 +121,20 @@ jobs:
           Get-ChildItem $env:APPDATA\PaperPlay -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_ -Tail 60 }
           if (-not (Select-String -Path wout.txt -Pattern "TRIAL WINDOW: shown=\[\d" -Quiet)) { throw "no window was shown" }
 
+      # The same window on the normal JVM, on the same machine, to compare memory.
+      - name: Memory of the normal Java app
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force "$env:APPDATA\PaperPlay" -ErrorAction SilentlyContinue
+          $g = Start-Process cmd "/c gradlew.bat :desktopApp:run --args=--trial-window=45 --no-daemon > jrun.txt 2>&1" -PassThru -NoNewWindow
+          $end = (Get-Date).AddMinutes(5); $j = $null
+          while (-not $j -and (Get-Date) -lt $end -and -not $g.HasExited) { Start-Sleep 1; $j = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like '*desktop.MainKt*' } | Select-Object -First 1 }
+          if (-not $j) { Get-Content jrun.txt -Tail 40; throw "the Java app did not start" }
+          Start-Sleep 35
+          $p = Get-Process -Id $j.ProcessId; "JAVA private {0:N0} MB, in RAM {1:N0} MB" -f ($p.PrivateMemorySize64 / 1MB), ($p.WorkingSet64 / 1MB)
+          $g.WaitForExit(90000) | Out-Null; Select-String -Path jrun.txt -Pattern "TRIAL|went wrong" | ForEach-Object { $_.Line }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

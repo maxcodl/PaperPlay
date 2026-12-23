@@ -447,6 +447,72 @@
    "allDeclaredMethods": true,
    "allPublicMethods": true,
    "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "com.sun.jna.platform.win32.Crypt32"
+    ]
+   }
+  },
+  {
+   "type": "com.sun.jna.platform.win32.Crypt32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": {
+    "proxy": [
+     "com.sun.jna.platform.win32.Kernel32"
+    ]
+   }
+  },
+  {
+   "type": "com.sun.jna.platform.win32.Kernel32",
+   "allDeclaredMethods": true,
+   "allPublicMethods": true,
+   "allDeclaredFields": true
+  },
+  {
+   "type": "com.sun.jna.platform.win32.WinCrypt$DATA_BLOB",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": "com.sun.jna.platform.win32.WinCrypt$DATA_BLOB$ByReference",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": "com.sun.jna.platform.win32.WinCrypt$CRYPTPROTECT_PROMPTSTRUCT",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": "com.sun.jna.platform.win32.WinDef$HWND",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
+  },
+  {
+   "type": "com.sun.jna.platform.win32.WinNT$HANDLE",
+   "allDeclaredConstructors": true,
+   "allPublicConstructors": true,
+   "allDeclaredFields": true,
+   "allPublicFields": true,
+   "allDeclaredMethods": true
   }
  ]
 }
